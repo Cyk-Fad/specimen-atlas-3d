@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>标本观察台 · 形态标本室</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%230e7569'/%3E%3Cpath d='m20 7 11 7v13l-11 7-11-7V14zm0 0v13m11-6-11 6-11-6m11 6v14' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="engine/three-r100.js"></script>
+  <script defer src="engine/viewer.js"></script>
+  <script defer src="collection.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body>
+  <header class="app-bar">
+    <div class="brand"><span class="brand-mark" data-icon="brand"></span><div><strong>形态标本室</strong><small>MORPHOLOGY ATLAS</small></div></div>
+    <nav class="top-nav" aria-label="工作区"><button class="nav-link selected" id="show-studio" aria-current="page"><i data-icon="cube"></i>观察台</button><button class="nav-link" id="show-library"><i data-icon="library"></i>标本库</button></nav>
+    <button class="primary import" type="button" data-import><i data-icon="upload"></i><span>导入模型</span></button>
+    <input id="files" type="file" multiple hidden accept=".glb,.gltf,.obj,.stl,.mtl,.bin,.png,.jpg,.jpeg,.webp">
+  </header>
+  <main>
+    <div class="crumb">工作区 <span>/</span> <strong id="section-name">三维观察</strong></div>
+    <section id="studio">
+      <header class="page-heading"><div><div class="eyebrow"><span class="accent-line"></span><span id="specimen-code">BL22001</span><span id="specimen-variant">原生网格 · 4K 纹理</span></div><h1 id="title">肺水肿</h1><p class="latin" id="subtitle" lang="en">Pulmonary edema</p></div><div class="heading-actions"><button id="open-structures" class="secondary" hidden><i data-icon="layers"></i>结构目录</button><button id="switch-model" class="secondary"><i data-icon="library"></i>切换标本</button></div></header>
+      <div class="workspace">
+        <div class="viewer-card">
+          <div class="stage grid-on" id="stage">
+            <canvas id="viewport" aria-label="三维标本，拖动以旋转" tabindex="0"></canvas>
+            <div class="viewport-top">
+              <label class="view-select"><i data-icon="camera"></i><select id="preset" aria-label="观察视角"><option value="free" disabled>自由视角</option><option value="front">正视图</option><option value="back">背视图</option><option value="left">左视图</option><option value="right">右视图</option><option value="top">俯视图</option><option value="isometric">斜视图</option></select><i data-icon="chevron"></i></label>
+              <div class="view-sides" aria-label="快速切换观察面"><button id="view-front" aria-pressed="true">正面</button><button id="view-back" aria-pressed="false">背面</button></div>
+              <button id="fullscreen" class="stage-icon" title="全屏观察" aria-label="全屏观察"><i data-icon="expand"></i></button>
+            </div>
+            <div class="busy" id="notice" role="status">正在载入三维标本…</div>
+            <div class="stage-bottom">
+              <span class="view-id" id="view-id">BL22001</span>
+              <div class="stage-tools" role="group" aria-label="镜头控制">
+                <button id="spin" class="spin" aria-pressed="false" title="自动旋转"><i data-icon="orbit"></i><span>自动旋转</span></button><b></b>
+                <button id="zoom-out" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+                <button id="zoom-in" title="放大" aria-label="放大"><i data-icon="plus"></i></button><b></b>
+                <button id="fit" title="复位并适应窗口" aria-label="复位并适应窗口"><i data-icon="fit"></i></button>
+              </div>
+            </div>
+          </div>
+          <div class="gesture-bar"><span><i data-icon="mouse"></i>拖动旋转</span><span><i data-icon="pan"></i>右键拖动平移</span><span><i data-icon="scroll"></i>滚轮缩放</span></div>
+        </div>
+        <aside class="inspector" aria-label="当前标本设置和信息">
+          <section class="panel settings">
+            <h2><i data-icon="sliders"></i>显示设置</h2>
+            <p class="field-label">渲染模式</p><div class="segmented" role="group" aria-label="渲染模式"><button id="solid" aria-pressed="true"><i data-icon="solid"></i>表面</button><button id="wire" aria-pressed="false"><i data-icon="wire"></i>线框</button></div>
+            <div class="switch-row"><span><i data-icon="grid"></i>背景网格</span><button role="switch" aria-checked="true" id="grid" aria-label="背景网格"></button></div>
+          </section>
+          <section class="panel">
+            <h2><i data-icon="info"></i>模型信息</h2>
+            <div class="stats"><div><span>顶点</span><strong id="vertices">—</strong></div><div><span>三角面</span><strong id="triangles">—</strong></div></div>
+            <dl><div><dt>文件格式</dt><dd id="format">GLB</dd></div><div><dt>表面材质</dt><dd id="material">—</dd></div><div id="texture-row" hidden><dt>纹理尺寸</dt><dd id="texture-size"></dd></div></dl>
+          </section>
+          <section class="panel source">
+            <h2><i data-icon="layers"></i>标本来源</h2>
+            <button class="source-preview" id="source-preview" title="放大查看"><span class="photo-tile"><img id="source-image" alt=""></span><span><strong id="source-title">高清正面图</strong><small id="source-meta"></small></span><i data-icon="expand"></i></button>
+            <button class="source-preview" id="rear-preview" hidden><span class="photo-tile"><img id="rear-image" alt=""></span><span><strong>高清背面图</strong><small>可查看原始像素</small></span><i data-icon="expand"></i></button>
+            <p id="source-note" class="source-note"></p>
+            <a id="attribution" class="download" target="_blank" rel="noopener noreferrer" hidden>来源及许可</a>
+            <a id="download" class="download" download="BL22001.glb"><i data-icon="download"></i>保存模型</a>
+          </section>
+        </aside>
+      </div>
+    </section>
+    <section id="library" hidden>
+      <header class="page-heading"><div><div class="eyebrow"><span class="accent-line"></span>COLLECTION</div><h1>标本库</h1><p class="library-count" id="library-count"></p></div></header>
+      <div class="library-grid" id="collection"></div>
+    </section>
+    <div id="message" role="status" hidden><span></span><button aria-label="关闭提示"><i data-icon="close"></i></button></div>
+  </main>
+  <dialog id="photo-dialog"><header><div><small id="photo-kind">图像来源</small><h2 id="photo-title">原始图像</h2></div><button id="close-photo" class="icon-button" aria-label="关闭"><i data-icon="close"></i></button></header><div class="lightbox"><img id="photo-large" alt=""></div><div class="photo-actions"><span id="photo-pixels"></span><button id="photo-zoom" aria-pressed="false">原始像素</button></div><p id="photo-caption"></p></dialog>
+  <dialog id="structures-dialog" aria-labelledby="structures-title"><header><div><small>中轴骨 · M220014</small><h2 id="structures-title">结构目录</h2></div><button id="close-structures" class="icon-button" aria-label="关闭"><i data-icon="close"></i></button></header><input id="structure-search" type="search" aria-label="搜索结构名称" placeholder="输入中文或英文名称"><p id="structure-count"></p><div id="structure-list"></div><p>目录来自标本的结构数据。当前整体网格缺少逐面对应关系。</p></dialog>
+  <noscript>请在浏览器中启用 JavaScript 以打开三维标本。</noscript>
+</body>
+</html>
