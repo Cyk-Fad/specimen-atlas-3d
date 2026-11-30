@@ -184,6 +184,7 @@ dialog p {margin-top:12px;font-size:.87rem;line-height:1.65;color:var(--muted)}
 .tool-feedback p {font-size:.8rem;line-height:1.5;color:#d6e6dd}
 .tool-feedback button {flex:none;border:1px solid #628275;border-radius:5px;padding:4px 8px;min-height:27px;font-size:.76rem}
 .tool-feedback p {flex:1}
+.observation-panel:has(#tool-menu[hidden]) .tool-feedback {display:none}
 .observation-panel:has(#tool-options[hidden]) .tool-feedback {margin-top:0}
 .observation-panel:has(#tool-options[hidden]) .tool-controls {margin:0 0 8px}
 #tool-menu {color:#ceebdf;font-weight:650;gap:3px}
@@ -206,3 +207,4 @@ dialog p {margin-top:12px;font-size:.87rem;line-height:1.65;color:var(--muted)}
   .tool-controls{gap:5px}.tool-feedback{min-height:27px}
 }
 @media(pointer:coarse){.observation-options button,.observation-toggle,.stage-icon{min-height:40px}.tool-feedback button{min-height:34px}.tool-controls input{min-height:30px}}
+@media(max-width:350px){.observation-toggle i{display:none}.observation-panel{bottom:58px}.view-sides button{white-space:nowrap}}

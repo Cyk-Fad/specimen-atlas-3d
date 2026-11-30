@@ -140,9 +140,10 @@
     if (open) { showToolOptions(true); syncToolPanel(viewer.getToolState()); }
   }
   toolsToggle.onclick = () => showTools(toolsPanel.hidden);
-  for (const button of toolButtons) button.onclick = () => {
+  for (const button of toolButtons) button.onclick = event => {
     selectTool(button.dataset.tool === selectedTool ? 'orbit' : button.dataset.tool);
-    if (byId('tool-options').hidden) byId('tool-menu').focus({preventScroll:true});
+    if (event.detail === 0 && pointTools.has(selectedTool)) canvas.focus({preventScroll:true});
+    else if (byId('tool-options').hidden) byId('tool-menu').focus({preventScroll:true});
   };
   byId('tool-menu').onclick = () => {
     showToolOptions(byId('tool-options').hidden);
