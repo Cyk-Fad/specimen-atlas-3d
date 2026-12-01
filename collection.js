@@ -32,5 +32,21 @@ window.SPECIMEN_COLLECTION = [
     "imageMeta": "1280 × 1920 · 彩色与深度",
     "origin": "双视角图像与深度重建",
     "note": "以原网格渲染的正、背彩色图和对应深度图重新生成表面。两面的纹理独立采样，两侧轮廓之间的窄缝通过连接边缘闭合。"
+  },
+  {
+    "code": "A-02",
+    "title": "标本 A-02",
+    "subtitle": "",
+    "file": "A-02.glb",
+    "view": "front",
+    "link": "a02/specimen.glb",
+    "image": "a02/front.jpg",
+    "rear": "a02/back.jpg",
+    "thumbnail": "a02/front-small.webp",
+    "rearThumbnail": "a02/back-small.webp",
+    "imageTitle": "正面实拍图",
+    "imageMeta": "切面原照 · 原始像素裁切",
+    "origin": "六视图照片重建",
+    "note": "用六张实拍照片重建两个切面、两条侧缘和两端。正面与背面各有独立纹理。厚度依据侧照轮廓估算，局部起伏为近似重建，未标定实物尺寸。"
   }
 ];

@@ -454,7 +454,8 @@
   byId('close-structures').onclick = () => byId('structures-dialog').close();
   try {
     viewer = new SpecimenViewer(canvas);
-    openItem(items[0]).then(() => {
+    const initialItem = items.find(item => item.code === document.documentElement.dataset.specimen) || items[0];
+    openItem(initialItem).then(() => {
       if (active && location.hash === '#back') chooseView('back');
     });
   } catch {
