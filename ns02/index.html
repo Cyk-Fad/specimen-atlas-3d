@@ -7,12 +7,12 @@
   <meta name="theme-color" content="#f7f8f4">
   <title>急性肾盂肾炎 · 形态标本室</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%231b5146'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.1' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m20 8 12 6-12 6-12-6zm-12 12 12 6 12-6M8 26l12 6 12-6'/%3E%3C/g%3E%3C/svg%3E">
-  <link rel="stylesheet" href="studio.css?v=4367847a4475">
+  <link rel="stylesheet" href="studio.css?v=d3d4aa752744">
   <script defer src="engine/three-r100.js?v=ccb0317c94bd"></script>
-  <script defer src="engine/viewer.js?v=962a7be197f7"></script>
-  <script defer src="collection.js?v=d00a1083f0b1"></script>
+  <script defer src="engine/viewer.js?v=fe1bcd0a26b1"></script>
+  <script defer src="collection.js?v=1215883a276a"></script>
   <script defer src="notebook.js?v=78d789c8edb0"></script>
-  <script defer src="studio.js?v=958d89f2885a"></script>
+  <script defer src="studio.js?v=5a1dcc80d261"></script>
 </head>
 <body>
   <header class="app-bar">
@@ -32,7 +32,7 @@
       <header class="page-heading">
         <div class="specimen-heading">
           <div class="identity-line"><span id="study-system">泌尿系统 · 肾</span><span class="specimen-code"><span class="sr-only">标本编号 </span><span id="specimen-code">NS-02</span></span></div>
-          <div class="name-line"><h1 id="title">急性肾盂肾炎</h1><p class="latin" id="subtitle">Acute pyelonephritis</p></div>
+          <div class="name-line"><h1 id="title">急性肾盂肾炎</h1><p class="latin" id="subtitle">Acute pyelonephritis</p><div class="pronunciation" aria-label="名称发音"><button id="speak-zh" type="button" class="pronounce-button" title="播放中文发音">中</button><button id="speak-en" type="button" class="pronounce-button" title="Play English pronunciation">EN</button></div></div>
         </div>
         <div class="heading-actions"><button id="open-structures" type="button" class="quiet-button" hidden><i data-icon="layers"></i>结构目录</button><button id="switch-model" type="button" class="quiet-button"><i data-icon="library"></i>切换标本</button></div>
       </header>
@@ -41,6 +41,8 @@
           <div class="view-surface">
             <canvas id="viewport" tabindex="0" aria-label="可旋转的三维标本" aria-describedby="canvas-help"></canvas>
             <div id="annotation-layer" class="annotation-layer" aria-label="标本表面标签"></div>
+            <canvas id="sketch-layer" aria-label="屏幕画笔标记"></canvas>
+            <div id="lock-overlay" class="lock-overlay" hidden><button id="unlock-view" type="button"><i data-icon="lock"></i><span>已锁定 · 点击解锁</span></button></div>
             <span id="keyboard-target" aria-hidden="true" hidden></span>
             <div class="viewport-top">
               <div class="view-sides" role="group" aria-label="快速切换观察面">
@@ -55,11 +57,13 @@
                     <span class="display-field">表面显示</span>
                     <div class="segmented" role="group" aria-label="表面显示"><button type="button" id="solid" aria-pressed="true">实体</button><button type="button" id="wire" aria-pressed="false">线框</button></div>
                     <div class="switch-row"><span>背景网格</span><button type="button" role="switch" aria-checked="false" id="grid" aria-label="背景网格"></button></div>
+                    <span class="display-field">背景颜色</span><div class="background-swatches" role="group" aria-label="背景颜色"><button type="button" data-background="light" aria-label="浅色背景">浅</button><button type="button" data-background="dark" aria-label="深色背景">深</button><button type="button" data-background="neutral" aria-label="灰色背景">灰</button><label class="color-picker" title="自定义背景"><input id="background-color" type="color" value="#e4e8df" aria-label="自定义背景颜色"></label></div>
                   </div>
                 </details>
                 <button type="button" id="fullscreen" class="surface-button" title="全屏观察" aria-label="全屏观察"><i data-icon="expand"></i></button>
               </div>
             </div>
+            <div class="viewport-quicktools" role="group" aria-label="快速操作"><button type="button" id="screenshot" class="surface-button" title="截屏并保存" aria-label="截屏并保存"><i data-icon="camera"></i></button><button type="button" id="share-link" class="surface-button" title="分享标本" aria-label="分享标本"><i data-icon="share"></i></button><button type="button" id="lock-view" class="surface-button" title="锁定视图" aria-label="锁定视图"><i data-icon="lock"></i></button></div>
             <div class="busy" id="notice" role="status">正在载入三维标本…</div>
             <div id="annotation-cue" class="annotation-cue" role="status" hidden>点选要记录的标本表面</div>
             <span class="gesture-hint" aria-hidden="true"><i data-icon="pan"></i><span class="mouse-hint">拖动旋转 · 滚轮缩放</span><span class="touch-hint">单指旋转 · 双指缩放</span></span>
@@ -86,14 +90,17 @@
               <button type="button" data-tool="angle" aria-pressed="false"><i data-icon="angle"></i>三点测角</button>
               <button type="button" data-tool="section" aria-pressed="false"><i data-icon="slice"></i>剖切观察</button>
               <button type="button" data-tool="light" aria-pressed="false"><i data-icon="lamp"></i>侧光观察</button>
+              <button type="button" data-tool="draw" aria-pressed="false"><i data-icon="pen"></i>画笔标记</button>
             </div>
             <div class="tool-controls" id="section-controls" hidden>
               <label for="section-axis">方向</label><div class="select-wrap"><select id="section-axis"><option value="x">左右</option><option value="y">上下</option><option value="z">前后</option></select><i data-icon="chevron"></i></div>
               <label for="section-depth">保留深度</label><input id="section-depth" type="range" min="0" max="100" value="50"><output for="section-depth" id="section-value">50%</output>
+              <label for="section-thickness">切片宽度</label><input id="section-thickness" type="range" min="0" max="100" value="0"><output for="section-thickness" id="section-thickness-value">表面</output><small class="tool-disclaimer">当前为表面裁切与截面轮廓辅助显示，模型没有 CT 内部组织数据。</small>
             </div>
             <div class="tool-controls" id="light-controls" hidden>
               <label for="side-light">侧光强度</label><input id="side-light" type="range" min="0" max="100" value="0"><output for="side-light" id="light-value">0%</output>
             </div>
+            <div class="tool-controls draw-controls" id="draw-controls" hidden><label for="brush-size">画笔</label><input id="brush-size" type="range" min="2" max="36" value="8"><output for="brush-size" id="brush-size-value">8px</output><label for="brush-opacity">流量</label><input id="brush-opacity" type="range" min="10" max="100" value="80"><output for="brush-opacity" id="brush-opacity-value">80%</output><button type="button" id="clear-sketch">清空画笔</button></div>
             <div class="tool-feedback">
               <button type="button" id="tool-menu" aria-expanded="true" aria-controls="tool-options" hidden><span></span><i data-icon="chevron"></i></button>
               <p id="tool-hint" role="status" aria-live="polite" aria-atomic="true">请选择观察工具。</p>
@@ -155,6 +162,9 @@
   </main>
   <dialog id="photo-dialog" aria-labelledby="photo-title"><header class="dialog-heading"><div><small id="photo-kind">参考图像</small><h2 id="photo-title">参考图像</h2></div><button id="close-photo" type="button" class="icon-button" aria-label="关闭图像"><i data-icon="close"></i></button></header><div class="lightbox"><img id="photo-large" alt=""></div><div class="photo-actions"><span id="photo-pixels"></span><button type="button" id="photo-zoom" class="quiet-button" aria-pressed="false">原始像素</button></div><p id="photo-caption"></p></dialog>
   <dialog id="qr-dialog" aria-labelledby="qr-title"><header class="dialog-heading"><h2 id="qr-title">标本二维码</h2><button class="icon-button" id="close-qr" type="button" aria-label="关闭二维码"><i data-icon="close"></i></button></header><img id="qr-image" alt="扫码直接打开这件标本"><p id="qr-caption"></p><a id="qr-download" class="quiet-button" download>保存二维码</a></dialog>
+  <dialog id="screenshot-dialog" aria-labelledby="screenshot-title"><header class="dialog-heading"><h2 id="screenshot-title">观察截图</h2><button class="icon-button" id="close-screenshot" type="button" aria-label="关闭截图"><i data-icon="close"></i></button></header><img id="screenshot-image" alt="标本观察截图"><p>可长按图片保存到手机相册。</p><a id="screenshot-download" class="quiet-button" download="specimen-observation.png">保存图片</a></dialog>
+  <dialog id="assistant-dialog" aria-labelledby="assistant-title"><header class="dialog-heading"><div><small>离线医学小助手</small><h2 id="assistant-title">小医鱼</h2></div><button class="icon-button" id="close-assistant" type="button" aria-label="关闭助手"><i data-icon="close"></i></button></header><div id="assistant-log" class="assistant-log" aria-live="polite"><p class="assistant-msg">你好，我可以根据当前标本的导读和观察要点回答问题。</p></div><form id="assistant-form"><input id="assistant-input" type="search" placeholder="例如：这个标本观察什么？" autocomplete="off"><button class="primary-action" type="submit">查询</button></form></dialog>
+  <button id="assistant-pet" class="assistant-pet" type="button" aria-label="打开医学小助手"><span class="pet-eye"></span><span class="pet-eye"></span><span class="pet-fin"></span></button>
   <dialog id="structures-dialog" aria-labelledby="structures-title"><header class="dialog-heading"><div><small>中轴骨 · M220014</small><h2 id="structures-title">结构目录</h2></div><button type="button" id="close-structures" class="icon-button" aria-label="关闭目录"><i data-icon="close"></i></button></header><input id="structure-search" type="search" aria-label="搜索结构名称" placeholder="输入中文或英文名称"><p id="structure-count"></p><div id="structure-list"></div><p>目录收录本标本的结构名称与说明。</p></dialog>
   <noscript>请在浏览器中启用 JavaScript 以打开三维标本。</noscript>
 </body>

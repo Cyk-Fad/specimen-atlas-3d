@@ -475,7 +475,8 @@
       this.radius = 1;
       this.wireframe = false;
       this.tool = 'orbit';
-      this.section = {enabled: false, axis: 'x', fraction: .5};
+      this.section = {enabled: false, axis: 'x', fraction: .5, thickness: 0};
+      this.sectionPlanes = [];
       this.sideLight = 0;
       this.observations = [];
       this.measurements = [];
@@ -485,6 +486,7 @@
       this.annotationProjectionDirty = true;
       this.raycaster = new T.Raycaster();
       this.cutPlane = new T.Plane();
+      this.sectionPlanes = [];
       this.originalSides = new Map();
       this.lightVariants = new Map();
       this.variantSource = new Map();
@@ -645,7 +647,8 @@
       this.observations.length = this.measurements.length = this.pendingPoints.length = 0;
       this.clearAnnotations();
       for (const layer of [this.observationLayer, this.measureLayer, this.draftLayer, this.cutLayer]) removeGraphics(layer);
-      this.section = {enabled: false, axis: 'x', fraction: .5};
+      this.section = {enabled: false, axis: 'x', fraction: .5, thickness: 0};
+      this.sectionPlanes = [];
       this.annotationProjectionDirty = true;
       this.renderer.localClippingEnabled = false;
       this.cutDirty = false;
@@ -689,7 +692,7 @@
         const xy = new T.Vector2((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2);
         this.raycaster.setFromCamera(xy, this.camera);
         const hit = this.raycaster.intersectObject(this.model, true).find(h =>
-          h.object.isMesh && (!this.section.enabled || this.cutPlane.distanceToPoint(h.point) >= 0));
+          h.object.isMesh && this.sectionAllows(h.point));
         point = hit && hit.point;
       }
       let status = 'miss';
@@ -730,7 +733,7 @@
       this.draftLayer.add(makeLabel(point, id + 'ABC'[points.length - 1], '#396388'));
       if (points.length > 1) {
         const line = pathLine(points.slice(-2), 0x9ed8fc);
-        line.material.clippingPlanes = this.section.enabled ? [this.cutPlane] : null;
+        line.material.clippingPlanes = this.section.enabled ? this.sectionPlanes : null;
         this.draftLayer.add(line);
       }
       const angle = this.tool === 'angle';
@@ -745,32 +748,46 @@
       return true;
     }
 
-    setSection(enabled, axis = 'x', fraction = .5) {
-      if (!Object.hasOwn(axisIndex, axis) || !Number.isFinite(fraction)) return;
-      const wasEnabled = this.section.enabled;
-      this.section = {enabled: !!enabled, axis, fraction: T.Math.clamp(fraction, 0, 1)};
+    sectionAllows(point) {
+      return !this.section.enabled || this.sectionPlanes.every(plane => plane.distanceToPoint(point) >= -1e-6);
+    }
+
+    setSection(enabled, axis = 'x', fraction = .5, thickness = 0) {
+      if (!Object.hasOwn(axisIndex, axis) || !Number.isFinite(fraction) || !Number.isFinite(thickness)) return;
+      this.section = {enabled: !!enabled, axis, fraction: T.Math.clamp(fraction, 0, 1), thickness: T.Math.clamp(thickness, 0, 1)};
       this.annotationProjectionDirty = true;
-      if (!this.model) { this.emitTools(); return; }
+      if (!this.model) { this.sectionPlanes = []; this.emitTools(); return; }
       const level = T.Math.lerp(this.bounds.min[axis], this.bounds.max[axis], this.section.fraction);
       this.cutPlane.normal.set(0, 0, 0)[axis] = -1;
       this.cutPlane.constant = level;
+      const span = this.bounds.max[axis] - this.bounds.min[axis];
+      const half = span * this.section.thickness * .5;
+      if (this.section.enabled && this.section.thickness > 1e-4) {
+        const lower = Math.max(this.bounds.min[axis], level - half);
+        const upper = Math.min(this.bounds.max[axis], level + half);
+        const lowerNormal = new T.Vector3();
+        const upperNormal = new T.Vector3();
+        lowerNormal[axis] = 1;
+        upperNormal[axis] = -1;
+        this.sectionPlanes = [new T.Plane(lowerNormal, -lower), new T.Plane(upperNormal, upper)];
+      } else {
+        this.sectionPlanes = this.section.enabled ? [this.cutPlane] : [];
+      }
       this.renderer.localClippingEnabled = this.section.enabled;
-      if (wasEnabled !== this.section.enabled) {
-        const planes = this.section.enabled ? [this.cutPlane] : null;
-        this.model.traverse(node => {
-          if (!node.isMesh) return;
-          for (const mat of [].concat(node.material)) {
-            if (!this.originalSides.has(mat)) this.originalSides.set(mat, mat.side);
-            mat.side = this.section.enabled ? T.DoubleSide : this.originalSides.get(mat);
-            mat.clippingPlanes = planes;
-            mat.needsUpdate = true;
-          }
-        });
-        for (const layer of [this.draftLayer, this.measureLayer]) {
-          layer.traverse(node => {
-            if (node.isLine) { node.material.clippingPlanes = planes; node.material.needsUpdate = true; }
-          });
+      const planes = this.section.enabled ? this.sectionPlanes : null;
+      this.model.traverse(node => {
+        if (!node.isMesh) return;
+        for (const mat of [].concat(node.material)) {
+          if (!this.originalSides.has(mat)) this.originalSides.set(mat, mat.side);
+          mat.side = this.section.enabled ? T.DoubleSide : this.originalSides.get(mat);
+          mat.clippingPlanes = planes;
+          mat.needsUpdate = true;
         }
+      });
+      for (const layer of [this.draftLayer, this.measureLayer]) {
+        layer.traverse(node => {
+          if (node.isLine) { node.material.clippingPlanes = planes; node.material.needsUpdate = true; }
+        });
       }
       this.cutDirty = true;
       this.emitTools();
@@ -846,7 +863,7 @@
           const anchor = marker.userData.anchor;
           if (!anchor) continue;
           const depth = delta.copy(anchor).sub(this.camera.position).dot(forward);
-          marker.visible = depth > 0 && (!this.section.enabled || this.cutPlane.distanceToPoint(anchor) >= 0);
+          marker.visible = depth > 0 && this.sectionAllows(anchor);
           const unit = depth * scale;
           marker.scale.setScalar(unit * 24);
           marker.position.copy(anchor).addScaledVector(forward, -unit * .85);
@@ -948,7 +965,7 @@
         world.set(annotation.point[0], annotation.point[1], annotation.point[2]).applyMatrix4(this.model.matrixWorld);
         projected.copy(world).project(this.camera);
         let visible = Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1 && Math.abs(projected.z) <= 1;
-        if (visible && this.section.enabled) visible = this.cutPlane.distanceToPoint(world) >= 0;
+        if (visible) visible = this.sectionAllows(world);
         if (visible) {
           ray.direction.copy(world).sub(origin).normalize();
           const beforeSurface = Math.max(0, origin.distanceTo(world) - tolerance) ** 2;

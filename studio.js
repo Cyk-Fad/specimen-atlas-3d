@@ -29,7 +29,10 @@
     angle: '<path d="m5 18 11-14M5 18h16M12 18a7 7 0 0 0-3-5.7"/>',
     slice: '<path d="m12 3 9 5-9 5-9-5zm-8 9 8 4.5 8-4.5m-16 4 8 4.5 8-4.5"/>',
     lamp: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.6 1.6m11 11L19 19M5 19l1.6-1.6m11-11L19 5"/>',
-    close: '<path d="m6 6 12 12m0-12L6 18"/>'
+    close: '<path d="m6 6 12 12m0-12L6 18"/>',
+    lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4m-7.6 6.8 7.6 4.4"/>',
+    pen: '<path d="m4 20 4.3-1 9.8-9.8-3.3-3.3L5 15.7zM13.6 5.4l2-2a2.2 2.2 0 0 1 3.1 0l1.9 1.9a2.2 2.2 0 0 1 0 3.1l-2 2"/>'
   };
   function addIcons(scope) {
     scope.querySelectorAll('[data-icon]').forEach(el => {
@@ -61,11 +64,13 @@
     }
   }
   const canvas = byId('viewport');
+  const sketch = byId('sketch-layer');
   const notice = byId('notice');
   const preset = byId('preset');
   const initialView = new Option('标本视角', 'specimen');
   preset.add(initialView, 1);
-  let viewer, notebook, active, downloadUrl, changing = false, spinning = false;
+  let viewer, notebook, active, downloadUrl, changing = false, spinning = false, locked = false;
+  let sketching = false, sketchDrawing = false, sketchContext;
   const formatNumber = new Intl.NumberFormat('zh-CN');
   const setText = (id, text) => { byId(id).textContent = text; };
   const toolsPanel = byId('observation-panel');
@@ -73,8 +78,55 @@
   const toolButtons = Array.from(toolsPanel.querySelectorAll('[data-tool]'));
   const keyboardTarget = byId('keyboard-target');
   const pointTools = new Set(['focus','mark','distance','angle','annotate']);
+  const drawTool = 'draw';
   const keyboardPosition = {x:0.5, y:0.5};
   let selectedTool = 'orbit', pickMessage = '';
+
+  function resizeSketch() {
+    if (!sketch) return;
+    const rect = canvas.getBoundingClientRect();
+    const ratio = Math.min(window.devicePixelRatio || 1, 3);
+    const width = Math.max(1, Math.round(rect.width * ratio));
+    const height = Math.max(1, Math.round(rect.height * ratio));
+    if (sketch.width === width && sketch.height === height) return;
+    const old = sketch.width && sketch.height ? sketch.toDataURL() : null;
+    sketch.width = width; sketch.height = height;
+    sketch.style.width = rect.width + 'px'; sketch.style.height = rect.height + 'px';
+    sketchContext = sketch.getContext('2d');
+    sketchContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+    if (old) { const img = new Image(); img.onload = () => sketchContext.drawImage(img, 0, 0, rect.width, rect.height); img.src = old; }
+  }
+
+  function setDrawing(enabled) {
+    sketching = !!enabled;
+    if (sketch) sketch.classList.toggle('active', sketching);
+    if (sketching) resizeSketch();
+  }
+
+  function clearSketch() {
+    if (!sketchContext || !sketch) return;
+    const rect = canvas.getBoundingClientRect();
+    sketchContext.clearRect(0, 0, rect.width, rect.height);
+  }
+
+  function drawPoint(event) {
+    if (!sketching || locked || !sketchContext) return;
+    const rect = sketch.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    const size = Number(byId('brush-size')?.value || 8);
+    const opacity = Number(byId('brush-opacity')?.value || 80) / 100;
+    sketchContext.lineWidth = size;
+    sketchContext.lineCap = 'round'; sketchContext.lineJoin = 'round';
+    sketchContext.strokeStyle = `rgba(184,57,49,${opacity})`;
+    if (!sketchDrawing) { sketchContext.beginPath(); sketchContext.moveTo(x, y); sketchDrawing = true; }
+    else sketchContext.lineTo(x, y);
+    sketchContext.stroke();
+  }
+  sketch?.addEventListener('pointerdown', event => { if (!sketching || locked) return; event.preventDefault(); sketchDrawing = false; sketch.setPointerCapture(event.pointerId); drawPoint(event); });
+  sketch?.addEventListener('pointermove', drawPoint);
+  sketch?.addEventListener('pointerup', () => { sketchDrawing = false; });
+  sketch?.addEventListener('pointercancel', () => { sketchDrawing = false; });
+  window.addEventListener('resize', resizeSketch);
 
   function showToolOptions(expanded) {
     byId('tool-options').hidden = !expanded;
@@ -88,6 +140,7 @@
       case 'annotate': return '点选要记录的标本表面。';
       case 'section': return '沿选定轴裁切表面网格。此标本没有内部组织数据。';
       case 'light': return '调节侧光强度，观察表面纹理与起伏。';
+      case 'draw': return '在当前屏幕视图上画圈或写字，截图时会一并保存。';
       case 'distance':
       case 'angle': {
         const angle = selectedTool === 'angle';
@@ -121,10 +174,13 @@
     if (annotating) setText('annotation-cue', pickMessage || describeTool(state));
     byId('section-controls').hidden = selectedTool !== 'section';
     byId('light-controls').hidden = selectedTool !== 'light';
+    byId('draw-controls').hidden = selectedTool !== drawTool;
     byId('section-axis').value = state.section.axis;
     byId('section-depth').value = Math.round(state.section.fraction * 100);
+    byId('section-thickness').value = Math.round((state.section.thickness || 0) * 100);
     byId('side-light').value = Math.round(state.sideLight * 100);
     setText('section-value', byId('section-depth').value + '%');
+    setText('section-thickness-value', byId('section-thickness').value ? byId('section-thickness').value + '%' : '表面');
     setText('light-value', byId('side-light').value + '%');
     byId('clear-observations').hidden = selectedTool !== 'mark';
     byId('clear-observations').disabled = !state.observations.length;
@@ -144,12 +200,14 @@
     pickMessage = '';
     hideKeyboardTarget();
     const state = viewer.getToolState();
-    if (previous === 'section') viewer.setSection(false, state.section.axis, state.section.fraction);
+    if (previous === 'section') viewer.setSection(false, state.section.axis, state.section.fraction, state.section.thickness);
     if (previous === 'light') viewer.setSideLight(0);
+    if (previous === drawTool) setDrawing(false);
     viewer.setTool(pointTools.has(next) ? next : 'orbit');
     if (next !== 'orbit') setSpin(false);
-    if (next === 'section') viewer.setSection(true, state.section.axis, state.section.fraction);
+    if (next === 'section') viewer.setSection(true, state.section.axis, state.section.fraction, state.section.thickness);
     if (next === 'light') viewer.setSideLight(.65);
+    if (next === drawTool) setDrawing(true);
     showToolOptions(next === 'orbit' || canvas.clientWidth > 600 && canvas.clientHeight > 400);
     syncToolPanel(viewer.getToolState());
   }
@@ -190,8 +248,15 @@
   };
   byId('clear-observations').onclick = () => { pickMessage = ''; viewer.clearObservations(); };
   byId('clear-measurements').onclick = () => { pickMessage = ''; viewer.clearMeasurements(); };
-  byId('section-axis').onchange = byId('section-depth').oninput = () => {
-    viewer.setSection(true, byId('section-axis').value, Number(byId('section-depth').value) / 100);
+  function updateSection() {
+    const thickness = Number(byId('section-thickness').value) / 100;
+    viewer.setSection(true, byId('section-axis').value, Number(byId('section-depth').value) / 100, thickness);
+  }
+  byId('section-axis').onchange = byId('section-depth').oninput = updateSection;
+  byId('section-thickness').oninput = () => {
+    const value = Number(byId('section-thickness').value);
+    setText('section-thickness-value', value ? value + '%' : '表面');
+    updateSection();
   };
   byId('side-light').oninput = () => viewer.setSideLight(Number(byId('side-light').value) / 100);
   canvas.addEventListener('specimen-tools', event => syncToolPanel(event.detail));
@@ -372,6 +437,7 @@
     if (!viewer) { active = item; showDetails(item); section(false); return; }
     if (changing) { queuedOpen = {item, updateURL}; return; }
     changing = true;
+    if (locked) setLocked(false);
     byId('add-annotation').disabled = true;
     toolsToggle.disabled = true;
     toolsPanel.inert = true;
@@ -471,6 +537,111 @@
     const on = byId('stage').classList.toggle('grid-on');
     byId('grid').setAttribute('aria-checked',String(on));
   };
+
+  const backgroundPresets = {light: '#e4e8df', dark: '#1e2b2a', neutral: '#c9cfca'};
+  function setBackground(value, persist = true) {
+    const color = backgroundPresets[value] || value;
+    if (!/^#[0-9a-f]{6}$/i.test(color)) return;
+    byId('stage').style.setProperty('--viewer-bg', color);
+    byId('background-color').value = color;
+    byId('stage').dataset.background = backgroundPresets[value] ? value : 'custom';
+    if (persist) try { localStorage.setItem('specimen-atlas.viewer-bg', color); } catch {}
+  }
+  document.querySelectorAll('[data-background]').forEach(button => { button.onclick = () => setBackground(button.dataset.background); });
+  byId('background-color').oninput = event => setBackground(event.target.value);
+  try { setBackground(localStorage.getItem('specimen-atlas.viewer-bg') || 'light', false); } catch { setBackground('light', false); }
+
+  function speak(text, lang) {
+    if (!text) return;
+    if (!('speechSynthesis' in window)) { toast('当前浏览器没有语音播放能力，可直接阅读名称。'); return; }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = lang; utterance.rate = lang.startsWith('zh') ? .86 : .82;
+    window.speechSynthesis.speak(utterance);
+  }
+  byId('speak-zh').onclick = () => speak(active?.pronunciation?.zh || active?.title, 'zh-CN');
+  byId('speak-en').onclick = () => speak(active?.pronunciation?.en || active?.subtitle, 'en-US');
+
+  function setLocked(value) {
+    locked = !!value;
+    document.body.classList.toggle('page-locked', locked);
+    byId('stage').classList.toggle('is-locked', locked);
+    byId('lock-overlay').hidden = !locked;
+    byId('lock-view').setAttribute('aria-pressed', String(locked));
+    byId('lock-view').title = locked ? '已锁定' : '锁定视图';
+    byId('lock-view').setAttribute('aria-label', locked ? '已锁定' : '锁定视图');
+    if (viewer?.controls) viewer.controls.enabled = !locked;
+    if (locked) { setSpin(false); selectTool('orbit'); setDrawing(false); }
+  }
+  byId('lock-view').onclick = () => setLocked(true);
+  byId('unlock-view').onclick = () => setLocked(false);
+
+  function captureViewport() {
+    if (!viewer || !canvas) return;
+    resizeSketch();
+    const rect = canvas.getBoundingClientRect();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const out = document.createElement('canvas'); out.width = Math.max(1, Math.round(rect.width * ratio)); out.height = Math.max(1, Math.round(rect.height * ratio));
+    const context = out.getContext('2d');
+    context.fillStyle = getComputedStyle(byId('stage')).getPropertyValue('--viewer-bg').trim() || '#e4e8df'; context.fillRect(0, 0, out.width, out.height);
+    context.drawImage(canvas, 0, 0, out.width, out.height);
+    if (sketch && sketch.width) context.drawImage(sketch, 0, 0, out.width, out.height);
+    const pins = byId('annotation-layer').querySelectorAll('.annotation-pin');
+    context.font = '600 14px sans-serif'; context.textAlign = 'center'; context.textBaseline = 'middle';
+    for (const pin of pins) {
+      if (getComputedStyle(pin).display === 'none') continue;
+      const pinRect = pin.getBoundingClientRect();
+      const x = (pinRect.left + pinRect.width / 2 - rect.left) * ratio, y = (pinRect.top + pinRect.height / 2 - rect.top) * ratio;
+      context.fillStyle = '#155949'; context.beginPath(); context.arc(x, y, 12 * ratio, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#fff'; context.fillText(pin.textContent, x, y);
+    }
+    const url = out.toDataURL('image/png');
+    byId('screenshot-image').src = url;
+    byId('screenshot-download').href = url;
+    byId('screenshot-download').download = (active?.code || 'specimen') + '-observation.png';
+    byId('screenshot-dialog').showModal();
+  }
+  byId('screenshot').onclick = captureViewport;
+  byId('close-screenshot').onclick = () => byId('screenshot-dialog').close();
+  byId('screenshot-dialog').onclick = event => { if (event.target === byId('screenshot-dialog')) byId('screenshot-dialog').close(); };
+  byId('clear-sketch').onclick = clearSketch;
+  byId('brush-size').oninput = event => setText('brush-size-value', event.target.value + 'px');
+  byId('brush-opacity').oninput = event => setText('brush-opacity-value', event.target.value + '%');
+
+  async function shareCurrent() {
+    if (!active) return;
+    const url = new URL(active.entry || location.href, catalogBase).href;
+    const data = {title: active.title + ' · 形态标本室', text: active.title + ' · ' + (active.subtitle || ''), url};
+    try {
+      if (navigator.share) { await navigator.share(data); return; }
+      await navigator.clipboard.writeText(url);
+      toast('标本链接已复制，可粘贴到微信或 QQ 分享。');
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      try { await navigator.clipboard.writeText(url); toast('标本链接已复制，可粘贴到微信或 QQ 分享。'); }
+      catch { toast('请复制当前页面地址后分享：' + url); }
+    }
+  }
+  byId('share-link').onclick = shareCurrent;
+
+  function answerLocal(question) {
+    const q = question.toLowerCase();
+    const study = active?.study || {};
+    if (/观察|看什么|要点|重点/.test(q)) return (study.points || []).join(' ');
+    if (/名称|英文|叫什么|发音/.test(q)) return `${active?.title || ''} · ${active?.subtitle || ''}`;
+    if (/切割|切片|内部|剖切/.test(q)) return '当前模型支持沿左右、上下或前后方向进行表面裁切，并显示相交轮廓。它没有 CT 或组织切片数据，裁切面不能代表真实内部组织。';
+    if (/标签|标注|记录/.test(q)) return '点击“新建标签”，再点模型表面，输入名称和注释。标签会按标本保存在当前浏览器。';
+    if (/旋转|缩放|平移|操作/.test(q)) return '单指拖动旋转，双指缩放，双指拖动或右键拖动平移。也可以使用观察框内的放大、缩小和归位按钮。';
+    if (/病理|诊断|诊断吗/.test(q)) return '这是用于形态学习的数字标本，不能替代组织切片、临床资料或病理诊断。';
+    return study.overview || '本地知识库暂时没有这条问题。可以问我“观察什么”“如何切片”或“怎么添加标签”。';
+  }
+  function appendAssistant(text, className) {
+    const p = document.createElement('p'); p.className = className || 'assistant-msg'; p.textContent = text; byId('assistant-log').append(p); p.scrollIntoView({block:'nearest'});
+  }
+  byId('assistant-pet').onclick = () => { byId('assistant-dialog').showModal(); byId('assistant-input').focus(); };
+  byId('close-assistant').onclick = () => byId('assistant-dialog').close();
+  byId('assistant-dialog').onclick = event => { if (event.target === byId('assistant-dialog')) byId('assistant-dialog').close(); };
+  byId('assistant-form').onsubmit = event => { event.preventDefault(); const input = byId('assistant-input'); const question = input.value.trim(); if (!question) return; appendAssistant(question, 'assistant-question'); appendAssistant(answerLocal(question)); input.value = ''; };
   function syncFullscreen() {
     const on = !!document.fullscreenElement || byId('stage').classList.contains('is-fullscreen');
     const label = on ? '退出全屏' : '全屏观察';
@@ -560,7 +731,8 @@
   });
   showDetails(initialItem);
   try {
-    viewer = new SpecimenViewer(canvas);
+    viewer = new SpecimenViewer(canvas, {preserveDrawingBuffer: true});
+    resizeSketch();
     notebook = new SpecimenNotebook(viewer, () => {
       showTools(false);
       byId('display-menu').open = false;
