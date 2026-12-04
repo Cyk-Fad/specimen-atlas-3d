@@ -39,6 +39,20 @@
   addIcons(document);
 
   const items = window.SPECIMEN_COLLECTION;
+  const catalogBase = document.baseURI;
+  const baseTag = document.querySelector('base');
+  if (baseTag) baseTag.href = catalogBase;
+  function urlItem() {
+    if (!baseTag) return items[0];
+    const url = new URL(location.href);
+    const variant = url.searchParams.get('model');
+    if (variant) {
+      const found = items.find(item => item.file.replace(/\.[^.]+$/,'') === variant);
+      if (found) return found;
+    }
+    const path = url.pathname.replace(/index\.html$/, '');
+    return items.find(item => item.entry && new URL(item.entry,catalogBase).pathname === path) || items[0];
+  }
   if (window.SPECIMEN_EMBEDDED_IMAGES) {
     for (const item of items) {
       for (const field of ['image','rear','thumbnail','rearThumbnail']) {
@@ -51,14 +65,14 @@
   const preset = byId('preset');
   const initialView = new Option('标本视角', 'specimen');
   preset.add(initialView, 1);
-  let viewer, active, downloadUrl, changing = false, spinning = false;
+  let viewer, notebook, active, downloadUrl, changing = false, spinning = false;
   const formatNumber = new Intl.NumberFormat('zh-CN');
   const setText = (id, text) => { byId(id).textContent = text; };
   const toolsPanel = byId('observation-panel');
   const toolsToggle = byId('observation-toggle');
   const toolButtons = Array.from(toolsPanel.querySelectorAll('[data-tool]'));
   const keyboardTarget = byId('keyboard-target');
-  const pointTools = new Set(['focus','mark','distance','angle']);
+  const pointTools = new Set(['focus','mark','distance','angle','annotate']);
   const keyboardPosition = {x:0.5, y:0.5};
   let selectedTool = 'orbit', pickMessage = '';
 
@@ -70,7 +84,8 @@
   function describeTool(state) {
     switch (selectedTool) {
       case 'focus': return '点选表面以居中放大，可继续拖动旋转。';
-      case 'mark': return '点选表面添加编号标记。当前 ' + state.observations.length + ' 处。';
+      case 'mark': return '点选表面，临时编号对照。已有 ' + state.observations.length + ' 处。';
+      case 'annotate': return '点选要记录的标本表面。';
       case 'section': return '沿选定轴裁切表面网格。此标本没有内部组织数据。';
       case 'light': return '调节侧光强度，观察表面纹理与起伏。';
       case 'distance':
@@ -99,6 +114,11 @@
       menu.setAttribute('aria-label', '当前为' + selected.textContent + '，更换观察工具');
     }
     byId('stage').classList.toggle('picking', pointTools.has(selectedTool));
+    const annotating = selectedTool === 'annotate';
+    byId('add-annotation').setAttribute('aria-pressed', String(annotating));
+    byId('add-annotation').querySelector('span').textContent = annotating ? '取消选点' : '新建标签';
+    if (byId('annotation-cue').hidden === annotating) byId('annotation-cue').hidden = !annotating;
+    if (annotating) setText('annotation-cue', pickMessage || describeTool(state));
     byId('section-controls').hidden = selectedTool !== 'section';
     byId('light-controls').hidden = selectedTool !== 'light';
     byId('section-axis').value = state.section.axis;
@@ -139,7 +159,26 @@
     toolsToggle.setAttribute('aria-expanded', String(open));
     if (open) { showToolOptions(true); syncToolPanel(viewer.getToolState()); }
   }
-  toolsToggle.onclick = () => showTools(toolsPanel.hidden);
+  toolsToggle.onclick = () => {
+    if (selectedTool === 'annotate') selectTool('orbit');
+    byId('display-menu').open = false;
+    showTools(toolsPanel.hidden);
+  };
+  byId('add-annotation').onclick = event => {
+    if (!viewer || !active || changing) return;
+    const next = selectedTool === 'annotate' ? 'orbit' : 'annotate';
+    showTools(false);
+    byId('display-menu').open = false;
+    selectTool(next);
+    if (event.detail === 0 && next === 'annotate') canvas.focus({preventScroll:true});
+  };
+  byId('display-menu').addEventListener('toggle', () => {
+    if (byId('display-menu').open && active) showTools(false);
+  });
+  document.addEventListener('pointerdown', event => {
+    const display = byId('display-menu');
+    if (display.open && !display.contains(event.target)) display.open = false;
+  });
   for (const button of toolButtons) button.onclick = event => {
     selectTool(button.dataset.tool === selectedTool ? 'orbit' : button.dataset.tool);
     if (event.detail === 0 && pointTools.has(selectedTool)) canvas.focus({preventScroll:true});
@@ -159,6 +198,10 @@
   canvas.addEventListener('specimen-pick', event => {
     const {status, tool} = event.detail;
     if (!pointTools.has(selectedTool)) return;
+    if (tool === 'annotate' && status === 'hit') {
+      notebook.create(event.detail.point);
+      return;
+    }
     pickMessage = status === 'miss' ? '此处没有可见表面，请在标本上重新选点。' :
       status === 'duplicate' ? '选点重合，请选择不同的位置。' :
       status === 'hit' && tool === 'focus' ? '已聚焦。可继续选点，或按复位查看整体。' : '';
@@ -167,9 +210,23 @@
   canvas.addEventListener('pointerdown', hideKeyboardTarget);
   canvas.addEventListener('blur', hideKeyboardTarget);
   byId('stage').addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !toolsPanel.hidden) {
+    if (event.key !== 'Escape' || byId('annotation-dialog').open) return;
+    if (byId('display-menu').open) {
+      byId('display-menu').open = false;
+      byId('display-menu').querySelector('summary').focus();
+      event.preventDefault();
+      return;
+    }
+    if (selectedTool === 'annotate') {
+      selectTool('orbit');
+      byId('add-annotation').focus();
+      event.preventDefault();
+    } else if (!toolsPanel.hidden) {
       showTools(false);
       toolsToggle.focus();
+      event.preventDefault();
+    } else if (byId('stage').classList.contains('is-fullscreen')) {
+      setWindowMode(false);
       event.preventDefault();
     }
   });
@@ -206,13 +263,13 @@
       if (current) byId(id).setAttribute('aria-current','page');
       else byId(id).removeAttribute('aria-current');
     }
-    if (library) { if (!toolsPanel.hidden) showTools(false); setSpin(false); renderCollection(); }
+    if (library) { if (active) showTools(false); byId('display-menu').open = false; setSpin(false); renderCollection(); }
     else if (viewer) viewer.resize();
   }
   byId('show-studio').onclick = () => section(false);
   byId('show-library').onclick = byId('switch-model').onclick = () => section(true);
   function renderCollection() {
-    setText('library-count', items.length + ' 个可查看的标本');
+    setText('library-count', items.length + ' 个模型可供观察');
     const collection = byId('collection');
     collection.replaceChildren();
     for (const item of items) {
@@ -229,7 +286,7 @@
       }
       card.querySelector('.eyebrow').textContent = item.code;
       card.querySelector('strong').textContent = item.title;
-      card.querySelector('small').textContent = item.origin;
+      card.querySelector('small').textContent = item.libraryLabel || item.origin;
       card.onclick = () => openItem(item);
       collection.append(card);
     }
@@ -269,12 +326,20 @@
     setText('view-id', item.code);
     setText('title', item.title);
     setText('subtitle', item.subtitle);
-    setText('vertices', formatNumber.format(info.vertices));
-    setText('triangles', formatNumber.format(info.triangles));
+    const study = item.study || {};
+    setText('study-system', study.system || (item.local ? '本地标本' : '大体形态'));
+    setText('study-overview', study.overview || '旋转标本观察整体轮廓，将不同表面的形态与颜色对照记录。');
+    const points = study.points || ['先从正面辨认外形，再转到背面寻找可对照的部位。', '放大局部，用标签记录位置与所见。'];
+    byId('study-points').replaceChildren(...points.map(text => {
+      const p = document.createElement('li'); p.textContent = text; return p;
+    }));
+    setText('study-limit', study.limit || '此视图未作实物尺度标定。测距显示模型中的相对距离。');
+    setText('vertices', info ? formatNumber.format(info.vertices) : '—');
+    setText('triangles', info ? formatNumber.format(info.triangles) : '—');
     setText('format', item.file.split('.').pop().toUpperCase());
-    setText('material', info.textured ? '图像纹理' : '模型着色');
+    setText('material', info ? (info.textured ? '图像纹理' : '模型着色') : '—');
     const sizes = new Set();
-    viewer.model.traverse(node => {
+    if (info) viewer.model.traverse(node => {
       for (const mat of [].concat(node.material || [])) {
         const img = mat.map?.image;
         if (img?.width && img?.height) sizes.add(img.width + ' × ' + img.height);
@@ -285,6 +350,8 @@
     setText('source-note', item.note);
     byId('source-preview').hidden = !item.image;
     byId('rear-preview').hidden = !item.rear;
+    byId('source-preview').closest('.source-photos').hidden = !item.image;
+    document.querySelector('.reference-heading').hidden = !item.image;
     if (item.rear) byId('rear-image').src = item.rearThumbnail || item.rear;
     const credit = byId('attribution');
     credit.hidden = !item.creditUrl;
@@ -297,12 +364,15 @@
     const download = byId('download');
     download.hidden = !item.link;
     if (item.link) { download.href = downloadUrl || item.link; download.download = item.file; }
+    byId('share-model').hidden = !item.qr;
     byId('open-structures').hidden = !(item.buffer === 'REFERENCE_B64' && window.AXIAL_STRUCTURES?.length);
   }
-  async function openItem(item) {
-    if (!viewer) { toast('三维画布不可用，请使用已启用 WebGL 的浏览器打开本页。'); return; }
-    if (changing) { toast('当前模型正在载入，请稍后再选择。'); return; }
+  let queuedOpen;
+  async function openItem(item, updateURL = true) {
+    if (!viewer) { active = item; showDetails(item); section(false); return; }
+    if (changing) { queuedOpen = {item, updateURL}; return; }
     changing = true;
+    byId('add-annotation').disabled = true;
     toolsToggle.disabled = true;
     toolsPanel.inert = true;
     section(false);
@@ -323,6 +393,7 @@
         bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(base64) :
           Uint8Array.from(atob(base64), char => char.charCodeAt(0));
       }
+      const noteIdentity = await window.specimenNoteIdentity(item, bytes);
       const info = await viewer.loadBytes(bytes,item.file,item.companions || []);
       if (item.local && !items.includes(item)) items.push(item);
       active = item;
@@ -332,13 +403,15 @@
       toolsPanel.hidden = true;
       toolsToggle.setAttribute('aria-expanded','false');
       syncToolPanel(viewer.getToolState());
+      notebook.setModel(noteIdentity);
       if (downloadUrl) URL.revokeObjectURL(downloadUrl);
-      downloadUrl = item.link ? URL.createObjectURL(new Blob([bytes], {type:'model/gltf-binary'})) : null;
+      downloadUrl = item.link && (window[item.buffer] || location.protocol === 'file:') ? URL.createObjectURL(new Blob([bytes], {type:'model/gltf-binary'})) : null;
       showDetails(item,info);
       setWire(false);
       resetView();
       notice.hidden = true;
       document.title = item.title + ' · 形态标本室';
+      if (item.entry && updateURL && urlItem() !== item && !queuedOpen) history.pushState(null,'',new URL(item.entry,catalogBase));
     } catch (error) {
       const reason = '载入失败。' + (error.message || '请检查文件格式。');
       if (active) { notice.hidden = true; toast(reason); }
@@ -346,7 +419,13 @@
     } finally {
       changing = false;
       toolsToggle.disabled = !active;
+      byId('add-annotation').disabled = !active;
       toolsPanel.inert = false;
+      if (queuedOpen) {
+        const next = queuedOpen;
+        queuedOpen = null;
+        openItem(next.item, next.updateURL);
+      }
     }
   }
   function importFiles(list) {
@@ -392,20 +471,32 @@
     const on = byId('stage').classList.toggle('grid-on');
     byId('grid').setAttribute('aria-checked',String(on));
   };
+  function syncFullscreen() {
+    const on = !!document.fullscreenElement || byId('stage').classList.contains('is-fullscreen');
+    const label = on ? '退出全屏' : '全屏观察';
+    byId('fullscreen').title = label;
+    byId('fullscreen').setAttribute('aria-label',label);
+    byId('fullscreen').setAttribute('aria-pressed', String(on));
+  }
+  function setWindowMode(on) {
+    byId('stage').classList.toggle('is-fullscreen', on);
+    document.documentElement.classList.toggle('viewer-expanded',on);
+    syncFullscreen();
+    byId('fullscreen').focus({preventScroll:true});
+  }
   byId('fullscreen').onclick = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
-      else await byId('stage').requestFullscreen();
-    } catch { toast('当前浏览器窗口未提供全屏权限。'); }
+      else if (byId('stage').classList.contains('is-fullscreen')) setWindowMode(false);
+      else if (byId('stage').requestFullscreen && document.fullscreenEnabled) await byId('stage').requestFullscreen();
+      else setWindowMode(true);
+    } catch { setWindowMode(true); }
   };
-  document.addEventListener('fullscreenchange', () => {
-    const label = document.fullscreenElement ? '退出全屏' : '全屏观察';
-    byId('fullscreen').title = label; byId('fullscreen').setAttribute('aria-label',label);
-  });
+  document.addEventListener('fullscreenchange', syncFullscreen);
   function showPhoto(rear) {
     if (!active?.image) return;
     setText('photo-kind', active.code + ' · ' + active.origin);
-    const title = rear ? '高清背面图' : active.imageTitle;
+    const title = rear ? (active.rearTitle || '背面参考图') : active.imageTitle;
     setText('photo-title', title);
     byId('photo-dialog').classList.remove('native-pixels');
     byId('photo-zoom').setAttribute('aria-pressed','false');
@@ -418,6 +509,16 @@
   byId('source-preview').onclick = () => showPhoto(false);
   byId('rear-preview').onclick = () => showPhoto(true);
   byId('close-photo').onclick = () => byId('photo-dialog').close();
+  byId('share-model').onclick = () => {
+    if (!active?.qr) return;
+    const uri = new URL(active.qr, catalogBase);
+    byId('qr-image').src = uri;
+    byId('qr-download').href = uri;
+    byId('qr-download').download = active.code + '-二维码.png';
+    setText('qr-caption', active.title);
+    byId('qr-dialog').showModal();
+  };
+  byId('close-qr').onclick = () => byId('qr-dialog').close();
   byId('photo-zoom').onclick = () => {
     const on = byId('photo-dialog').classList.toggle('native-pixels');
     byId('photo-zoom').setAttribute('aria-pressed',String(on));
@@ -452,14 +553,25 @@
   };
   byId('structure-search').oninput = listStructures;
   byId('close-structures').onclick = () => byId('structures-dialog').close();
+  const initialItem = baseTag ? urlItem() : items.find(item => item.code === document.documentElement.dataset.specimen) || items[0];
+  if (baseTag) window.addEventListener('popstate', () => {
+    const item = urlItem();
+    if (active !== item || changing) openItem(item,false);
+  });
+  showDetails(initialItem);
   try {
     viewer = new SpecimenViewer(canvas);
-    const initialItem = items.find(item => item.code === document.documentElement.dataset.specimen) || items[0];
-    openItem(initialItem).then(() => {
+    notebook = new SpecimenNotebook(viewer, () => {
+      showTools(false);
+      byId('display-menu').open = false;
+      setSpin(false);
+    });
+    openItem(initialItem,false).then(() => {
       if (active && location.hash === '#back') chooseView('back');
     });
   } catch {
-    notice.textContent = '三维画布未启动。请使用支持 WebGL 的浏览器，并确认已启用图形加速。';
-    for (const id of ['solid','wire','spin','zoom-out','zoom-in','fit','preset']) byId(id).disabled = true;
+    active = initialItem;
+    notice.textContent = '当前浏览器未能开启三维视图，可先查看下方参考图像。';
+    for (const id of ['solid','wire','spin','zoom-out','zoom-in','fit','preset','view-front','view-back','add-annotation','observation-toggle']) byId(id).disabled = true;
   }
 })();

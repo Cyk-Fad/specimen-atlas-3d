@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN" data-specimen="NS-04">
+<head>
+  <base href="../">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8f4">
+  <title>慢性宫颈炎伴息肉 · 形态标本室</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%231b5146'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.1' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m20 8 12 6-12 6-12-6zm-12 12 12 6 12-6M8 26l12 6 12-6'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="studio.css?v=4367847a4475">
+  <script defer src="engine/three-r100.js?v=ccb0317c94bd"></script>
+  <script defer src="engine/viewer.js?v=962a7be197f7"></script>
+  <script defer src="collection.js?v=d00a1083f0b1"></script>
+  <script defer src="notebook.js?v=78d789c8edb0"></script>
+  <script defer src="studio.js?v=958d89f2885a"></script>
+</head>
+<body>
+  <header class="app-bar">
+    <div class="bar-inner">
+      <div class="brand"><span class="brand-mark" data-icon="layers"></span><strong>形态标本室</strong></div>
+      <nav class="top-nav" aria-label="主导航">
+        <button type="button" class="nav-link selected" id="show-studio" aria-current="page">观察台</button>
+        <button type="button" class="nav-link" id="show-library">标本库</button>
+      </nav>
+      <button class="import" type="button" data-import aria-label="导入模型" title="导入本地模型"><i data-icon="upload"></i><span>导入模型</span></button>
+      <input id="files" type="file" multiple hidden accept=".glb,.gltf,.obj,.stl,.mtl,.bin,.png,.jpg,.jpeg,.webp">
+    </div>
+  </header>
+  <main>
+    <span class="sr-only" id="section-name">三维观察</span>
+    <section id="studio" aria-labelledby="title">
+      <header class="page-heading">
+        <div class="specimen-heading">
+          <div class="identity-line"><span id="study-system">女性生殖系统 · 宫颈</span><span class="specimen-code"><span class="sr-only">标本编号 </span><span id="specimen-code">NS-04</span></span></div>
+          <div class="name-line"><h1 id="title">慢性宫颈炎伴息肉</h1><p class="latin" id="subtitle">Chronic cervicitis with polyp</p></div>
+        </div>
+        <div class="heading-actions"><button id="open-structures" type="button" class="quiet-button" hidden><i data-icon="layers"></i>结构目录</button><button id="switch-model" type="button" class="quiet-button"><i data-icon="library"></i>切换标本</button></div>
+      </header>
+      <div class="workspace">
+        <div id="stage" class="stage" role="region" aria-label="三维标本预览">
+          <div class="view-surface">
+            <canvas id="viewport" tabindex="0" aria-label="可旋转的三维标本" aria-describedby="canvas-help"></canvas>
+            <div id="annotation-layer" class="annotation-layer" aria-label="标本表面标签"></div>
+            <span id="keyboard-target" aria-hidden="true" hidden></span>
+            <div class="viewport-top">
+              <div class="view-sides" role="group" aria-label="快速切换观察面">
+                <button type="button" id="view-front" aria-pressed="true">正面</button><button type="button" id="view-back" aria-pressed="false">背面</button>
+              </div>
+              <div class="viewport-actions">
+                <details id="display-menu" class="display-menu">
+                  <summary class="surface-button" title="视角与显示设置" aria-label="视角与显示设置"><i data-icon="sliders"></i></summary>
+                  <div class="display-popover">
+                    <label class="display-field" for="preset">观察视角</label>
+                    <div class="select-wrap"><select id="preset"><option value="free" disabled>自由视角</option><option value="front">正视图</option><option value="back">背视图</option><option value="left">左视图</option><option value="right">右视图</option><option value="top">俯视图</option><option value="isometric">斜视图</option></select><i data-icon="chevron"></i></div>
+                    <span class="display-field">表面显示</span>
+                    <div class="segmented" role="group" aria-label="表面显示"><button type="button" id="solid" aria-pressed="true">实体</button><button type="button" id="wire" aria-pressed="false">线框</button></div>
+                    <div class="switch-row"><span>背景网格</span><button type="button" role="switch" aria-checked="false" id="grid" aria-label="背景网格"></button></div>
+                  </div>
+                </details>
+                <button type="button" id="fullscreen" class="surface-button" title="全屏观察" aria-label="全屏观察"><i data-icon="expand"></i></button>
+              </div>
+            </div>
+            <div class="busy" id="notice" role="status">正在载入三维标本…</div>
+            <div id="annotation-cue" class="annotation-cue" role="status" hidden>点选要记录的标本表面</div>
+            <span class="gesture-hint" aria-hidden="true"><i data-icon="pan"></i><span class="mouse-hint">拖动旋转 · 滚轮缩放</span><span class="touch-hint">单指旋转 · 双指缩放</span></span>
+            <span id="view-id" class="sr-only">NS-04</span>
+          </div>
+          <div class="viewer-dock" role="group" aria-label="模型操作">
+            <div class="task-tools">
+              <button id="add-annotation" class="primary-action" type="button" aria-pressed="false" disabled><i data-icon="pin"></i><span>新建标签</span></button>
+              <button id="observation-toggle" class="observation-toggle" type="button" aria-expanded="false" aria-controls="observation-panel" disabled><i data-icon="tools"></i><span>观察工具</span></button>
+            </div>
+            <span class="dock-divider" aria-hidden="true"></span>
+            <div class="camera-tools" role="group" aria-label="镜头控制">
+              <button id="spin" type="button" aria-pressed="false" title="自动旋转" aria-label="自动旋转"><i data-icon="orbit"></i><span>自动旋转</span></button>
+              <button id="zoom-out" type="button" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+              <button id="zoom-in" type="button" title="放大" aria-label="放大"><i data-icon="plus"></i></button>
+              <button id="fit" type="button" title="复位视角" aria-label="复位视角"><i data-icon="fit"></i></button>
+            </div>
+          </div>
+          <section class="observation-panel" id="observation-panel" aria-label="标本观察工具" hidden>
+            <div class="observation-options" id="tool-options" role="group" aria-label="选择观察工具">
+              <button type="button" data-tool="focus" aria-pressed="false"><i data-icon="focus"></i>点选聚焦</button>
+              <button type="button" data-tool="mark" aria-pressed="false"><i data-icon="pin"></i>临时标记</button>
+              <button type="button" data-tool="distance" aria-pressed="false"><i data-icon="ruler"></i>两点测距</button>
+              <button type="button" data-tool="angle" aria-pressed="false"><i data-icon="angle"></i>三点测角</button>
+              <button type="button" data-tool="section" aria-pressed="false"><i data-icon="slice"></i>剖切观察</button>
+              <button type="button" data-tool="light" aria-pressed="false"><i data-icon="lamp"></i>侧光观察</button>
+            </div>
+            <div class="tool-controls" id="section-controls" hidden>
+              <label for="section-axis">方向</label><div class="select-wrap"><select id="section-axis"><option value="x">左右</option><option value="y">上下</option><option value="z">前后</option></select><i data-icon="chevron"></i></div>
+              <label for="section-depth">保留深度</label><input id="section-depth" type="range" min="0" max="100" value="50"><output for="section-depth" id="section-value">50%</output>
+            </div>
+            <div class="tool-controls" id="light-controls" hidden>
+              <label for="side-light">侧光强度</label><input id="side-light" type="range" min="0" max="100" value="0"><output for="side-light" id="light-value">0%</output>
+            </div>
+            <div class="tool-feedback">
+              <button type="button" id="tool-menu" aria-expanded="true" aria-controls="tool-options" hidden><span></span><i data-icon="chevron"></i></button>
+              <p id="tool-hint" role="status" aria-live="polite" aria-atomic="true">请选择观察工具。</p>
+              <button type="button" id="clear-observations" hidden>清除临时标记</button>
+              <button type="button" id="clear-measurements" hidden>清除测量</button>
+            </div>
+          </section>
+          <p id="canvas-help" class="sr-only">单指或鼠标拖动旋转，双指或滚轮缩放，右键拖动平移。选点时可用方向键移动准星，按回车确认。按 Escape 退出当前工具。</p>
+          <dialog id="annotation-dialog" aria-labelledby="annotation-heading">
+            <header class="dialog-heading"><h2 id="annotation-heading">新建标签</h2><button id="annotation-close" class="icon-button" type="button" aria-label="关闭标签窗口"><i data-icon="close"></i></button></header>
+            <div id="annotation-read" hidden>
+              <h3 id="annotation-read-title"></h3><p id="annotation-read-note"></p>
+              <div class="dialog-actions"><button type="button" class="delete-button" id="annotation-delete">删除标签</button><button type="button" class="quiet-button" id="annotation-edit">编辑标签</button></div>
+            </div>
+            <form id="annotation-form">
+              <label for="annotation-title">标签名称</label><input id="annotation-title" type="text" maxlength="60" placeholder="如：切面中央浅色区" required>
+              <label for="annotation-note">注释</label><textarea id="annotation-note" maxlength="1500" rows="4" placeholder="记录这个位置的颜色、轮廓或你的疑问" required></textarea>
+              <div class="dialog-actions"><button type="button" class="quiet-button" id="annotation-cancel">取消</button><button type="submit" class="primary-action" id="annotation-save">保存标签</button></div>
+            </form>
+          </dialog>
+        </div>
+        <aside class="inspector" aria-label="学习资料">
+          <section class="study-panel" aria-labelledby="study-heading">
+            <div class="panel-heading"><i data-icon="layers"></i><h2 id="study-heading">标本导读</h2></div>
+            <p id="study-overview" class="study-overview">瓶签记载慢性宫颈炎及息肉。以整体轮廓为参照，观察中央区域、突起与周围组织的关系。</p>
+            <h3 class="section-label">观察要点</h3>
+            <ol id="study-points" class="study-points"></ol>
+            <p id="study-limit" class="study-limit">分支与两端的深度、空间走向为近似，细节请对照原照。本模型未作实物尺寸标定，不应用作定量或术式路径。</p>
+          </section>
+          <section class="notebook-panel" aria-labelledby="notebook-heading">
+            <div class="panel-heading"><i data-icon="pin"></i><h2 id="notebook-heading">我的标签</h2><span id="annotation-count" class="note-count">0</span></div>
+            <p id="annotation-empty">在模型上新建标签，记录你看到的形态。</p>
+            <ol id="annotation-list" class="annotation-list"></ol>
+            <p id="annotation-storage" class="storage-hint">标签保存在当前浏览器中。</p>
+          </section>
+        </aside>
+        <section class="reference-panel" aria-labelledby="reference-heading">
+          <div class="reference-heading"><h2 id="reference-heading">参考图像</h2><span>点图放大</span></div>
+          <div class="source-photos">
+            <button class="source-preview" id="source-preview" type="button" title="查看正面大图"><span class="photo-tile"><img id="source-image" alt=""></span><span class="photo-label"><strong id="source-title">正面图</strong><small id="source-meta"></small></span><i data-icon="expand"></i></button>
+            <button class="source-preview" id="rear-preview" type="button" title="查看背面大图" hidden><span class="photo-tile"><img id="rear-image" alt=""></span><span class="photo-label"><strong>背面图</strong></span><i data-icon="expand"></i></button>
+          </div>
+          <details class="model-details">
+            <summary>模型资料与下载<i data-icon="chevron"></i></summary>
+            <div class="model-details-body">
+              <p id="specimen-variant">六面实拍表面重建</p><p id="source-note"></p>
+              <dl class="model-facts"><div><dt>格式</dt><dd id="format">GLB</dd></div><div><dt>表面材质</dt><dd id="material">—</dd></div><div id="texture-row" hidden><dt>纹理尺寸</dt><dd id="texture-size"></dd></div><div><dt>顶点</dt><dd id="vertices">—</dd></div><div><dt>三角面</dt><dd id="triangles">—</dd></div></dl>
+              <div class="source-links"><a id="download" class="quiet-button" download="NS-04.glb"><i data-icon="download"></i>下载模型</a><button type="button" id="share-model" class="quiet-button" hidden>标本二维码</button><a id="attribution" target="_blank" rel="noopener noreferrer" hidden>来源及许可</a></div>
+            </div>
+          </details>
+        </section>
+      </div>
+    </section>
+    <section id="library" aria-labelledby="library-heading" hidden>
+      <header class="page-heading"><div><h1 id="library-heading">标本库</h1><p class="library-count" id="library-count"></p></div></header>
+      <div class="library-grid" id="collection"></div>
+    </section>
+    <div id="message" role="status" hidden><span></span><button type="button" aria-label="关闭提示"><i data-icon="close"></i></button></div>
+  </main>
+  <dialog id="photo-dialog" aria-labelledby="photo-title"><header class="dialog-heading"><div><small id="photo-kind">参考图像</small><h2 id="photo-title">参考图像</h2></div><button id="close-photo" type="button" class="icon-button" aria-label="关闭图像"><i data-icon="close"></i></button></header><div class="lightbox"><img id="photo-large" alt=""></div><div class="photo-actions"><span id="photo-pixels"></span><button type="button" id="photo-zoom" class="quiet-button" aria-pressed="false">原始像素</button></div><p id="photo-caption"></p></dialog>
+  <dialog id="qr-dialog" aria-labelledby="qr-title"><header class="dialog-heading"><h2 id="qr-title">标本二维码</h2><button class="icon-button" id="close-qr" type="button" aria-label="关闭二维码"><i data-icon="close"></i></button></header><img id="qr-image" alt="扫码直接打开这件标本"><p id="qr-caption"></p><a id="qr-download" class="quiet-button" download>保存二维码</a></dialog>
+  <dialog id="structures-dialog" aria-labelledby="structures-title"><header class="dialog-heading"><div><small>中轴骨 · M220014</small><h2 id="structures-title">结构目录</h2></div><button type="button" id="close-structures" class="icon-button" aria-label="关闭目录"><i data-icon="close"></i></button></header><input id="structure-search" type="search" aria-label="搜索结构名称" placeholder="输入中文或英文名称"><p id="structure-count"></p><div id="structure-list"></div><p>目录收录本标本的结构名称与说明。</p></dialog>
+  <noscript>请在浏览器中启用 JavaScript 以打开三维标本。</noscript>
+</body>
+</html>

@@ -108,11 +108,17 @@
       });
       image.src = url;
       await loaded;
-      if (image.width > quality.maxTextureSize || image.height > quality.maxTextureSize) {
-        throw new Error('此贴图为 ' + image.width + ' × ' + image.height +
-          '，当前显卡每边最高支持 ' + quality.maxTextureSize + ' 像素。');
+      let surface = image;
+      const scale = quality.maxTextureSize / Math.max(image.width, image.height);
+      if (scale < 1) {
+        surface = document.createElement('canvas');
+        surface.width = Math.max(1, Math.floor(image.width * scale));
+        surface.height = Math.max(1, Math.floor(image.height * scale));
+        const painter = surface.getContext('2d');
+        painter.imageSmoothingQuality = 'high';
+        painter.drawImage(image, 0, 0, surface.width, surface.height);
       }
-      const texture = new T.Texture(image);
+      const texture = new T.Texture(surface);
       texture.flipY = flipY;
       texture.anisotropy = quality.anisotropy;
       texture.needsUpdate = true;
@@ -323,7 +329,7 @@
     return info;
   }
 
-  const toolModes = new Set(['orbit', 'focus', 'mark', 'distance', 'angle']);
+  const toolModes = new Set(['orbit', 'focus', 'mark', 'distance', 'angle', 'annotate']);
   const axisIndex = {x: 0, y: 1, z: 2};
 
   function removeGraphics(group) {
@@ -390,6 +396,21 @@
       result.push({world, index: node.geometry.index && node.geometry.index.array});
     });
     return result;
+  }
+
+  // These models are static. Bounding local batches of nearby triangles once keeps
+  // pin visibility inexpensive as the student orbits a high-resolution surface.
+  function annotationBlocks(meshes) {
+    const blocks = [], vertex = new T.Vector3();
+    for (const {world, index} of meshes) {
+      const size = index ? index.length : world.length / 3;
+      for (let start = 0; start < size; start += 192) {
+        const end = Math.min(start + 192, size), box = new T.Box3();
+        for (let i = start; i < end; i++) box.expandByPoint(vertex.fromArray(world, (index ? index[i] : i) * 3));
+        blocks.push({box, world, index, start, end});
+      }
+    }
+    return blocks;
   }
 
   function sectionContour(meshes, axis, level) {
@@ -459,6 +480,9 @@
       this.observations = [];
       this.measurements = [];
       this.pendingPoints = [];
+      this.annotations = [];
+      this.annotationNodes = new Map();
+      this.annotationProjectionDirty = true;
       this.raycaster = new T.Raycaster();
       this.cutPlane = new T.Plane();
       this.originalSides = new Map();
@@ -471,9 +495,9 @@
       this.scene.add(this.observationLayer, this.measureLayer, this.draftLayer, this.cutLayer);
       this.bindPicking();
       this.version = 0;
-      this.onChange = () => this.invalidate();
+      this.onChange = () => { this.annotationProjectionDirty = true; this.invalidate(); };
       this.controls.addEventListener('change', this.onChange);
-      this.onResize = () => this.resize();
+      this.onResize = () => { this.annotationProjectionDirty = true; this.resize(); };
       this.resizeObserver = new ResizeObserver(this.onResize);
       this.resizeObserver.observe(canvas);
       this.resize();
@@ -486,6 +510,7 @@
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      this.annotationProjectionDirty = true;
       this.invalidate();
     }
 
@@ -525,6 +550,7 @@
       if (this.resources) this.resources.dispose();
       this.model = null;
       this.resetTools();
+      this.clearAnnotations();
       this.resources = resources;
       this.model = object;
       this.scene.add(object);
@@ -617,11 +643,14 @@
     resetTools() {
       this.tool = 'orbit';
       this.observations.length = this.measurements.length = this.pendingPoints.length = 0;
+      this.clearAnnotations();
       for (const layer of [this.observationLayer, this.measureLayer, this.draftLayer, this.cutLayer]) removeGraphics(layer);
       this.section = {enabled: false, axis: 'x', fraction: .5};
+      this.annotationProjectionDirty = true;
       this.renderer.localClippingEnabled = false;
       this.cutDirty = false;
       this.sectionMeshCache = null;
+      this.pinBlockCache = null;
       this.originalSides.clear();
       this.lightVariants.clear();
       this.variantSource.clear();
@@ -677,6 +706,11 @@
           const id = this.observations.length + 1;
           this.observations.push({id, point});
           this.observationLayer.add(makeLabel(point, String(id), '#286e58'));
+        } else if (tool === 'annotate') {
+          const local = this.model.worldToLocal(point.clone());
+          const result = {tool, status: 'hit', point: local.toArray()};
+          this.canvas.dispatchEvent(new CustomEvent('specimen-pick', {detail: result}));
+          return result;
         } else {
           status = this.addMeasurementPoint(point) ? 'hit' : 'duplicate';
         }
@@ -715,6 +749,7 @@
       if (!Object.hasOwn(axisIndex, axis) || !Number.isFinite(fraction)) return;
       const wasEnabled = this.section.enabled;
       this.section = {enabled: !!enabled, axis, fraction: T.Math.clamp(fraction, 0, 1)};
+      this.annotationProjectionDirty = true;
       if (!this.model) { this.emitTools(); return; }
       const level = T.Math.lerp(this.bounds.min[axis], this.bounds.max[axis], this.section.fraction);
       this.cutPlane.normal.set(0, 0, 0)[axis] = -1;
@@ -787,6 +822,7 @@
     }
 
     updateOverlays() {
+      this.updateAnnotationPins();
       if (this.cutDirty) {
         this.cutDirty = false;
         removeGraphics(this.cutLayer);
@@ -816,6 +852,125 @@
           marker.position.copy(anchor).addScaledVector(forward, -unit * .85);
         }
       }
+    }
+
+    annotationLayerElement() {
+      return root.document && root.document.getElementById('annotation-layer');
+    }
+
+    clearAnnotations() {
+      this.annotations.length = 0;
+      this.annotationNodes.forEach(node => node.remove());
+      this.annotationNodes.clear();
+      this.annotationProjectionDirty = true;
+    }
+
+    emitAnnotationOpen(id) {
+      this.canvas.dispatchEvent(new CustomEvent('specimen-annotation-open', {detail: {id}}));
+    }
+
+    setAnnotations(items) {
+      if (!Array.isArray(items)) return;
+      const layer = this.annotationLayerElement();
+      this.annotations = items.map((item, index) => ({
+        id: item && item.id != null ? String(item.id) : String(index + 1),
+        title: item && item.title != null ? String(item.title) : '',
+        note: item && item.note != null ? String(item.note) : '',
+        point: item && Array.isArray(item.point) && item.point.length >= 3 ?
+          [Number(item.point[0]), Number(item.point[1]), Number(item.point[2])] : null,
+        index
+      })).filter(item => item.point && item.point.every(Number.isFinite));
+      if (!layer) { this.annotationNodes.forEach(node => node.remove()); this.annotationNodes.clear(); return; }
+      const wanted = new Map();
+      this.annotations.forEach((annotation, index) => {
+        let node = this.annotationNodes.get(annotation.id);
+        if (!node) {
+          node = root.document.createElement('button');
+          node.type = 'button';
+          node.className = 'annotation-pin';
+          let press, moved;
+          node.addEventListener('pointerdown', e => {
+            moved = e.button !== 0 || !e.isPrimary;
+            press = moved ? null : [e.clientX,e.clientY];
+            e.stopPropagation();
+          });
+          node.addEventListener('pointermove', e => {
+            if (press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 5) moved = true;
+          });
+          node.addEventListener('pointercancel', () => { press = null; moved = true; });
+          node.addEventListener('click', e => {
+            if (e.button !== 0 || (e.detail && moved)) return;
+            e.stopPropagation();
+            this.emitAnnotationOpen(node.dataset.annotationId);
+          });
+          node.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.emitAnnotationOpen(node.dataset.annotationId);
+          });
+        }
+        node.dataset.annotationId = annotation.id;
+        node.textContent = String(index + 1);
+        node.setAttribute('aria-label', '标注 ' + (index + 1) + (annotation.title ? '：' + annotation.title : ''));
+        node.title = annotation.title || annotation.note || ('标注 ' + (index + 1));
+        node.style.display = 'none';
+        layer.appendChild(node);
+        wanted.set(annotation.id, node);
+      });
+      this.annotationNodes.forEach((node, id) => { if (!wanted.has(id)) node.remove(); });
+      this.annotationNodes = wanted;
+      this.annotationProjectionDirty = true;
+      this.invalidate();
+    }
+
+    updateAnnotationPins() {
+      if (!this.annotationProjectionDirty) return;
+      this.annotationProjectionDirty = false;
+      if (!this.model || !this.annotations.length) return;
+      const layer = this.annotationLayerElement();
+      if (!layer) return;
+      const rect = layer.getBoundingClientRect();
+      const canvasRect = this.canvas.getBoundingClientRect();
+      const origin = this.camera.position.clone();
+      const world = new T.Vector3();
+      const projected = new T.Vector3();
+      const ray = new T.Ray(origin, new T.Vector3());
+      const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), hit = new T.Vector3();
+      const tolerance = this.radius * 1e-4;
+      this.camera.updateMatrixWorld(true);
+      this.model.updateMatrixWorld(true);
+      this.sectionMeshCache ||= sectionMeshes(this.model);
+      this.pinBlockCache ||= annotationBlocks(this.sectionMeshCache);
+      this.annotations.forEach(annotation => {
+        const node = this.annotationNodes.get(annotation.id);
+        if (!node) return;
+        world.set(annotation.point[0], annotation.point[1], annotation.point[2]).applyMatrix4(this.model.matrixWorld);
+        projected.copy(world).project(this.camera);
+        let visible = Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1 && Math.abs(projected.z) <= 1;
+        if (visible && this.section.enabled) visible = this.cutPlane.distanceToPoint(world) >= 0;
+        if (visible) {
+          ray.direction.copy(world).sub(origin).normalize();
+          const beforeSurface = Math.max(0, origin.distanceTo(world) - tolerance) ** 2;
+          visible = !this.pinBlockCache.some(block => {
+            if (!ray.intersectsBox(block.box)) return false;
+            const {world: vertices, index, start, end} = block;
+            for (let i = start; i < end; i += 3) {
+              a.fromArray(vertices, (index ? index[i] : i) * 3);
+              b.fromArray(vertices, (index ? index[i+1] : i+1) * 3);
+              c.fromArray(vertices, (index ? index[i+2] : i+2) * 3);
+              if (ray.intersectTriangle(a, b, c, false, hit) && origin.distanceToSquared(hit) < beforeSurface &&
+                  (!this.section.enabled || this.cutPlane.distanceToPoint(hit) >= 0)) return true;
+            }
+            return false;
+          });
+        }
+        if (!visible) { node.style.display = 'none'; return; }
+        const x = (projected.x * .5 + .5) * canvasRect.width + (canvasRect.left - rect.left);
+        const y = (-projected.y * .5 + .5) * canvasRect.height + (canvasRect.top - rect.top);
+        node.style.display = '';
+        node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-50%)';
+      });
     }
 
     setWireframe(enabled) {
@@ -848,6 +1003,7 @@
       this.resizeObserver.disconnect();
       this.unbindPicking();
       for (const layer of [this.observationLayer, this.measureLayer, this.draftLayer, this.cutLayer]) removeGraphics(layer);
+      this.clearAnnotations();
       this.controls.removeEventListener('change', this.onChange);
       this.controls.dispose();
       if (this.resources) this.resources.dispose();
