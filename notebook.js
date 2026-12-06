@@ -130,6 +130,7 @@
       el('annotation-count').textContent = String(rows.length);
       el('annotation-storage').textContent = this.persistent && !rows.some(r => r.unsaved) ?
         '标签保存在此浏览器，按模型分开记录。' : '当前浏览器仅在本次打开期间保留这些标签。';
+      if (rows.length) el('annotation-storage').append(' 点模型上的标题展开注解，点编号可编辑。');
     }
 
     show(opener) {

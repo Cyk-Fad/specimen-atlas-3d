@@ -31,6 +31,8 @@
     lamp: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.6 1.6m11 11L19 19M5 19l1.6-1.6m11-11L19 5"/>',
     close: '<path d="m6 6 12 12m0-12L6 18"/>',
     lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+    speaker: '<path d="M11 5 6 9H3v6h3l5 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+    silent: '<path d="M11 5 6 9H3v6h3l5 4zM16 9l5 6m0-6-5 6"/>',
     share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4m-7.6 6.8 7.6 4.4"/>',
     pen: '<path d="m4 20 4.3-1 9.8-9.8-3.3-3.3L5 15.7zM13.6 5.4l2-2a2.2 2.2 0 0 1 3.1 0l1.9 1.9a2.2 2.2 0 0 1 0 3.1l-2 2"/>'
   };
@@ -156,6 +158,19 @@
   }
   function syncToolPanel(state) {
     if (!state) return;
+    const temporary = byId('temporary-notes');
+    temporary.hidden = selectedTool !== 'mark' || !state.observations.length;
+    if (temporary.childElementCount > state.observations.length) temporary.replaceChildren();
+    for (const mark of state.observations.slice(temporary.childElementCount)) {
+      const label = document.createElement('label');
+      label.textContent = '临时 ' + mark.id;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = 180;
+      input.placeholder = '记录这处所见（仅本次）';
+      label.append(input);
+      temporary.append(label);
+    }
     for (const button of toolButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.tool === selectedTool));
     }
@@ -328,17 +343,28 @@
       if (current) byId(id).setAttribute('aria-current','page');
       else byId(id).removeAttribute('aria-current');
     }
-    if (library) { if (active) showTools(false); byId('display-menu').open = false; setSpin(false); renderCollection(); }
+    if (library) { stopName(); if (active) showTools(false); byId('display-menu').open = false; setSpin(false); renderCollection(); }
     else if (viewer) viewer.resize();
   }
-  byId('show-studio').onclick = () => section(false);
-  byId('show-library').onclick = byId('switch-model').onclick = () => section(true);
+  function navigateSection(library) {
+    if (baseTag && library !== (location.hash === '#library')) {
+      const url = new URL(location.href);
+      url.hash = library ? 'library' : '';
+      history.pushState(null, '', url);
+    }
+    section(library);
+    if (!library && !active && !changing) openItem(urlItem(), false);
+    window.scrollTo(0, 0);
+  }
+  byId('show-studio').onclick = () => navigateSection(false);
+  byId('show-library').onclick = byId('switch-model').onclick = () => navigateSection(true);
   function renderCollection() {
     setText('library-count', items.length + ' 个模型可供观察');
     const collection = byId('collection');
     collection.replaceChildren();
     for (const item of items) {
-      const card = document.createElement('button');
+      const link = baseTag && item.entry && !item.local;
+      const card = document.createElement(link ? 'a' : 'button');
       card.className = 'spec-card';
       card.innerHTML = '<span class="card-preview"></span><span class="card-content"><span class="eyebrow"></span><strong></strong><small></small></span>';
       const preview = card.firstElementChild;
@@ -352,7 +378,12 @@
       card.querySelector('.eyebrow').textContent = item.code;
       card.querySelector('strong').textContent = item.title;
       card.querySelector('small').textContent = item.libraryLabel || item.origin;
-      card.onclick = () => openItem(item);
+      if (link) {
+        card.href = new URL(item.entry, catalogBase).href;
+      } else {
+        card.type = 'button';
+        card.onclick = () => { navigateSection(false); openItem(item); };
+      }
       collection.append(card);
     }
   }
@@ -385,6 +416,7 @@
     viewer.reset();
     chooseView(active.view);
   }
+  let studyItem;
   function showDetails(item, info) {
     setText('specimen-code', item.code);
     setText('specimen-variant', item.origin);
@@ -431,9 +463,15 @@
     if (item.link) { download.href = downloadUrl || item.link; download.download = item.file; }
     byId('share-model').hidden = !item.qr;
     byId('open-structures').hidden = !(item.buffer === 'REFERENCE_B64' && window.AXIAL_STRUCTURES?.length);
+    if (item !== studyItem) {
+      studyItem = item;
+      window.SpecimenLearning?.render(item);
+      window.SpecimenResources?.render(item);
+    }
   }
   let queuedOpen;
   async function openItem(item, updateURL = true) {
+    stopName();
     if (!viewer) { active = item; showDetails(item); section(false); return; }
     if (changing) { queuedOpen = {item, updateURL}; return; }
     changing = true;
@@ -551,30 +589,132 @@
   byId('background-color').oninput = event => setBackground(event.target.value);
   try { setBackground(localStorage.getItem('specimen-atlas.viewer-bg') || 'light', false); } catch { setBackground('light', false); }
 
-  function speak(text, lang) {
-    if (!text) return;
-    if (!('speechSynthesis' in window)) { toast('当前浏览器没有语音播放能力，可直接阅读名称。'); return; }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang; utterance.rate = lang.startsWith('zh') ? .86 : .82;
-    window.speechSynthesis.speak(utterance);
+  const voiceButton = byId('voice-toggle');
+  const nameAudio = new Audio();
+  nameAudio.preload = 'none';
+  let muted = false, playback = 0;
+  try { muted = localStorage.getItem('specimen-atlas.muted') === 'true'; } catch {}
+  function stopName() {
+    playback++;
+    nameAudio.pause();
+    window.speechSynthesis?.cancel();
   }
-  byId('speak-zh').onclick = () => speak(active?.pronunciation?.zh || active?.title, 'zh-CN');
-  byId('speak-en').onclick = () => speak(active?.pronunciation?.en || active?.subtitle, 'en-US');
+  function updateVoiceButton() {
+    const label = muted ? '已静音，点击恢复中英文播报' : '点标本听中英文名称，点此静音';
+    voiceButton.title = label;
+    voiceButton.setAttribute('aria-label', label);
+    voiceButton.setAttribute('aria-pressed', String(muted));
+    voiceButton.firstElementChild.dataset.icon = muted ? 'silent' : 'speaker';
+    document.querySelector('.touch-hint').textContent = muted ? '单指转动 · 双指缩放' : '拖动旋转 · 点按听名';
+    addIcons(voiceButton);
+  }
+  function speakName() {
+    if (!active || muted || locked || changing) return;
+    stopName();
+    const turn = playback, item = active;
+    function synthesize() {
+      if (turn !== playback) return;
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+        toast('此浏览器未能播放语音，可在标本标题查看名称。'); return;
+      }
+      const say = (text, lang) => {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = lang;
+        utterance.rate = .9;
+        speechSynthesis.speak(utterance);
+      };
+      say(item.title.split(' · ')[0], 'zh-CN');
+      if (item.subtitle && !item.local) say(item.subtitle, 'en-US');
+    }
+    if (item.audio) {
+      const src = new URL(item.audio, catalogBase).href;
+      if (nameAudio.src !== src) nameAudio.src = src;
+      nameAudio.currentTime = 0;
+      nameAudio.play().catch(error => { if (error.name !== 'AbortError') synthesize(); });
+    } else synthesize();
+  }
+  updateVoiceButton();
+  voiceButton.onclick = () => {
+    muted = !muted;
+    try { localStorage.setItem('specimen-atlas.muted', String(muted)); } catch {}
+    updateVoiceButton();
+    if (muted) stopName(); else speakName();
+  };
+  canvas.addEventListener('specimen-surface-tap', () => { if (selectedTool === 'orbit') speakName(); });
+  window.addEventListener('pagehide', stopName);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopName(); });
 
+  const lockSiblings = [];
   function setLocked(value) {
+    if (locked === !!value) return;
     locked = !!value;
     document.body.classList.toggle('page-locked', locked);
+    document.documentElement.classList.toggle('view-locked', locked);
     byId('stage').classList.toggle('is-locked', locked);
     byId('lock-overlay').hidden = !locked;
     byId('lock-view').setAttribute('aria-pressed', String(locked));
     byId('lock-view').title = locked ? '已锁定' : '锁定视图';
     byId('lock-view').setAttribute('aria-label', locked ? '已锁定' : '锁定视图');
     if (viewer?.controls) viewer.controls.enabled = !locked;
-    if (locked) { setSpin(false); selectTool('orbit'); setDrawing(false); }
+    if (locked) {
+      setSpin(false);
+      stopName();
+      byId('unlock-view').focus({preventScroll:true});
+      // Keep the frame visible. Only the unlock control remains interactive.
+      for (let node = byId('lock-overlay'); node !== document.body; node = node.parentElement) {
+        for (const sibling of node.parentElement.children) {
+          if (sibling !== node && !sibling.inert && !sibling.matches('script,style,link')) {
+            sibling.inert = true;
+            lockSiblings.push(sibling);
+          }
+        }
+      }
+    } else {
+      for (const sibling of lockSiblings.splice(0)) sibling.inert = false;
+      byId('lock-view').focus({preventScroll:true});
+    }
   }
-  byId('lock-view').onclick = () => setLocked(true);
+  document.addEventListener('keydown', event => {
+    if (locked && !['Enter',' '].includes(event.key)) event.preventDefault();
+    if (locked && event.target !== byId('unlock-view')) event.stopImmediatePropagation();
+  }, true);
+  byId('lock-view').onclick = () => { if (active && !changing) setLocked(true); };
   byId('unlock-view').onclick = () => setLocked(false);
+
+  // Use the laid-out text ranges so wrapped or scrolled Chinese notes are captured at their screen positions.
+  function drawNoteText(context, element, rect) {
+    const box = element.getBoundingClientRect();
+    if (!box.width || !box.height || !element.firstChild) return;
+    const style = getComputedStyle(element);
+    const content = element.firstChild;
+    const range = document.createRange();
+    context.save();
+    context.beginPath();
+    context.rect(box.left-rect.left, box.top-rect.top, box.width, box.height);
+    context.clip();
+    context.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+    context.fillStyle = style.color;
+    context.textBaseline = 'middle';
+    context.strokeStyle = 'rgba(255,255,255,.9)';
+    context.lineWidth = 2;
+    const truncated = style.textOverflow === 'ellipsis' && element.scrollWidth > element.clientWidth;
+    const end = box.right - (truncated ? context.measureText('…').width : 0);
+    let offset = 0;
+    for (const character of content.textContent) {
+      range.setStart(content,offset);
+      offset += character.length;
+      range.setEnd(content,offset);
+      const glyph = range.getBoundingClientRect();
+      if (glyph.top >= box.bottom) break;
+      if (glyph.bottom <= box.top || !glyph.width) continue;
+      const overflow = truncated && glyph.right > end;
+      const x = (overflow ? end : glyph.left)-rect.left, y = glyph.top+glyph.height/2-rect.top;
+      context.strokeText(overflow ? '…' : character,x,y);
+      context.fillText(overflow ? '…' : character,x,y);
+      if (overflow) break;
+    }
+    context.restore();
+  }
 
   function captureViewport() {
     if (!viewer || !canvas) return;
@@ -585,16 +725,23 @@
     const context = out.getContext('2d');
     context.fillStyle = getComputedStyle(byId('stage')).getPropertyValue('--viewer-bg').trim() || '#e4e8df'; context.fillRect(0, 0, out.width, out.height);
     context.drawImage(canvas, 0, 0, out.width, out.height);
-    if (sketch && sketch.width) context.drawImage(sketch, 0, 0, out.width, out.height);
-    const pins = byId('annotation-layer').querySelectorAll('.annotation-pin');
-    context.font = '600 14px sans-serif'; context.textAlign = 'center'; context.textBaseline = 'middle';
-    for (const pin of pins) {
-      if (getComputedStyle(pin).display === 'none') continue;
+    context.save();
+    context.scale(ratio,ratio);
+    for (const anchor of byId('annotation-layer').querySelectorAll('.annotation-anchor:not([hidden])')) {
+      const pin = anchor.querySelector('.annotation-pin');
       const pinRect = pin.getBoundingClientRect();
-      const x = (pinRect.left + pinRect.width / 2 - rect.left) * ratio, y = (pinRect.top + pinRect.height / 2 - rect.top) * ratio;
-      context.fillStyle = '#155949'; context.beginPath(); context.arc(x, y, 12 * ratio, 0, Math.PI * 2); context.fill();
-      context.fillStyle = '#fff'; context.fillText(pin.textContent, x, y);
+      const x = pinRect.left + pinRect.width/2 - rect.left, y = pinRect.top + pinRect.height/2 - rect.top;
+      const line = anchor.querySelector('.annotation-line').getBoundingClientRect();
+      context.fillStyle = getComputedStyle(pin,'::before').backgroundColor;
+      context.fillRect(line.left-rect.left,line.top-rect.top,line.width,line.height);
+      context.beginPath(); context.arc(x,y,13,0,Math.PI*2); context.fill();
+      context.strokeStyle='#fff'; context.lineWidth=2; context.stroke();
+      context.fillStyle='#fff'; context.font='700 13px sans-serif'; context.textBaseline='middle'; context.textAlign='center';
+      context.fillText(pin.textContent,x,y); context.textAlign='left';
+      for (const text of anchor.querySelectorAll('.annotation-caption span,.annotation-preview,.annotation-body')) drawNoteText(context,text,rect);
     }
+    context.restore();
+    if (sketch && sketch.width) context.drawImage(sketch, 0, 0, out.width, out.height);
     const url = out.toDataURL('image/png');
     byId('screenshot-image').src = url;
     byId('screenshot-download').href = url;
@@ -624,24 +771,12 @@
   }
   byId('share-link').onclick = shareCurrent;
 
-  function answerLocal(question) {
-    const q = question.toLowerCase();
-    const study = active?.study || {};
-    if (/观察|看什么|要点|重点/.test(q)) return (study.points || []).join(' ');
-    if (/名称|英文|叫什么|发音/.test(q)) return `${active?.title || ''} · ${active?.subtitle || ''}`;
-    if (/切割|切片|内部|剖切/.test(q)) return '当前模型支持沿左右、上下或前后方向进行表面裁切，并显示相交轮廓。它没有 CT 或组织切片数据，裁切面不能代表真实内部组织。';
-    if (/标签|标注|记录/.test(q)) return '点击“新建标签”，再点模型表面，输入名称和注释。标签会按标本保存在当前浏览器。';
-    if (/旋转|缩放|平移|操作/.test(q)) return '单指拖动旋转，双指缩放，双指拖动或右键拖动平移。也可以使用观察框内的放大、缩小和归位按钮。';
-    if (/病理|诊断|诊断吗/.test(q)) return '这是用于形态学习的数字标本，不能替代组织切片、临床资料或病理诊断。';
-    return study.overview || '本地知识库暂时没有这条问题。可以问我“观察什么”“如何切片”或“怎么添加标签”。';
+  if (window.SpecimenResources) {
+    window.SpecimenResources.init({getItem: () => active || studyItem});
+  } else {
+    byId('assistant-pet').onclick = () => toast('学习助手未载入，刷新页面可重试。');
   }
-  function appendAssistant(text, className) {
-    const p = document.createElement('p'); p.className = className || 'assistant-msg'; p.textContent = text; byId('assistant-log').append(p); p.scrollIntoView({block:'nearest'});
-  }
-  byId('assistant-pet').onclick = () => { byId('assistant-dialog').showModal(); byId('assistant-input').focus(); };
-  byId('close-assistant').onclick = () => byId('assistant-dialog').close();
-  byId('assistant-dialog').onclick = event => { if (event.target === byId('assistant-dialog')) byId('assistant-dialog').close(); };
-  byId('assistant-form').onsubmit = event => { event.preventDefault(); const input = byId('assistant-input'); const question = input.value.trim(); if (!question) return; appendAssistant(question, 'assistant-question'); appendAssistant(answerLocal(question)); input.value = ''; };
+  if (!window.SpecimenLearning) byId('learning-panel').textContent = '学习资料未载入，刷新页面可重试。';
   function syncFullscreen() {
     const on = !!document.fullscreenElement || byId('stage').classList.contains('is-fullscreen');
     const label = on ? '退出全屏' : '全屏观察';
@@ -726,8 +861,10 @@
   byId('close-structures').onclick = () => byId('structures-dialog').close();
   const initialItem = baseTag ? urlItem() : items.find(item => item.code === document.documentElement.dataset.specimen) || items[0];
   if (baseTag) window.addEventListener('popstate', () => {
+    if (location.hash === '#library') { section(true); return; }
     const item = urlItem();
-    if (active !== item || changing) openItem(item,false);
+    if (active !== item || changing) openItem(item, false);
+    else section(false);
   });
   showDetails(initialItem);
   try {
@@ -738,11 +875,13 @@
       byId('display-menu').open = false;
       setSpin(false);
     });
-    openItem(initialItem,false).then(() => {
+    if (baseTag && location.hash === '#library') section(true);
+    else openItem(initialItem,false).then(() => {
       if (active && location.hash === '#back') chooseView('back');
     });
   } catch {
     active = initialItem;
+    section(baseTag && location.hash === '#library');
     notice.textContent = '当前浏览器未能开启三维视图，可先查看下方参考图像。';
     for (const id of ['solid','wire','spin','zoom-out','zoom-in','fit','preset','view-front','view-back','add-annotation','observation-toggle']) byId(id).disabled = true;
   }

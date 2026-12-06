@@ -7,12 +7,17 @@
   <meta name="theme-color" content="#f7f8f4">
   <title>皮肤乳头状瘤 · 形态标本室</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%231b5146'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.1' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m20 8 12 6-12 6-12-6zm-12 12 12 6 12-6M8 26l12 6 12-6'/%3E%3C/g%3E%3C/svg%3E">
-  <link rel="stylesheet" href="studio.css?v=d3d4aa752744">
+  <link rel="stylesheet" href="studio.css?v=caf6e207c8de">
+  <link rel="stylesheet" href="notes.css?v=21b946f054dc">
+  <link rel="stylesheet" href="learning.css?v=e5eaf46d75d8">
+  <link rel="stylesheet" href="resources.css?v=bcbbd675eda0">
   <script defer src="engine/three-r100.js?v=ccb0317c94bd"></script>
-  <script defer src="engine/viewer.js?v=fe1bcd0a26b1"></script>
-  <script defer src="collection.js?v=1215883a276a"></script>
-  <script defer src="notebook.js?v=78d789c8edb0"></script>
-  <script defer src="studio.js?v=5a1dcc80d261"></script>
+  <script defer src="engine/viewer.js?v=36dd96fd5904"></script>
+  <script defer src="collection.js?v=6c4a450f6f5f"></script>
+  <script defer src="notebook.js?v=6be02985d311"></script>
+  <script defer src="learning.js?v=c140871ed0da"></script>
+  <script defer src="resources.js?v=be5e8a4d873c"></script>
+  <script defer src="studio.js?v=6c4a2c8daa24"></script>
 </head>
 <body>
   <header class="app-bar">
@@ -32,7 +37,7 @@
       <header class="page-heading">
         <div class="specimen-heading">
           <div class="identity-line"><span id="study-system">皮肤 · 大体病理</span><span class="specimen-code"><span class="sr-only">标本编号 </span><span id="specimen-code">NS-05</span></span></div>
-          <div class="name-line"><h1 id="title">皮肤乳头状瘤</h1><p class="latin" id="subtitle">Papilloma of the skin</p><div class="pronunciation" aria-label="名称发音"><button id="speak-zh" type="button" class="pronounce-button" title="播放中文发音">中</button><button id="speak-en" type="button" class="pronounce-button" title="Play English pronunciation">EN</button></div></div>
+          <div class="name-line"><h1 id="title">皮肤乳头状瘤</h1><p class="latin" id="subtitle">Papilloma of the skin</p></div>
         </div>
         <div class="heading-actions"><button id="open-structures" type="button" class="quiet-button" hidden><i data-icon="layers"></i>结构目录</button><button id="switch-model" type="button" class="quiet-button"><i data-icon="library"></i>切换标本</button></div>
       </header>
@@ -42,13 +47,14 @@
             <canvas id="viewport" tabindex="0" aria-label="可旋转的三维标本" aria-describedby="canvas-help"></canvas>
             <div id="annotation-layer" class="annotation-layer" aria-label="标本表面标签"></div>
             <canvas id="sketch-layer" aria-label="屏幕画笔标记"></canvas>
-            <div id="lock-overlay" class="lock-overlay" hidden><button id="unlock-view" type="button"><i data-icon="lock"></i><span>已锁定 · 点击解锁</span></button></div>
+            <div id="lock-overlay" class="lock-overlay" hidden><button id="unlock-view" type="button" aria-label="已锁定，点击解锁"><i data-icon="lock"></i><span>解锁</span></button></div>
             <span id="keyboard-target" aria-hidden="true" hidden></span>
             <div class="viewport-top">
               <div class="view-sides" role="group" aria-label="快速切换观察面">
                 <button type="button" id="view-front" aria-pressed="true">正面</button><button type="button" id="view-back" aria-pressed="false">背面</button>
               </div>
               <div class="viewport-actions">
+                <button type="button" id="voice-toggle" class="surface-button" aria-label="点击标本播报中英文名称，点此静音" title="名称播报 · 点此静音" aria-pressed="false"><i data-icon="speaker"></i></button>
                 <details id="display-menu" class="display-menu">
                   <summary class="surface-button" title="视角与显示设置" aria-label="视角与显示设置"><i data-icon="sliders"></i></summary>
                   <div class="display-popover">
@@ -92,6 +98,7 @@
               <button type="button" data-tool="light" aria-pressed="false"><i data-icon="lamp"></i>侧光观察</button>
               <button type="button" data-tool="draw" aria-pressed="false"><i data-icon="pen"></i>画笔标记</button>
             </div>
+            <div class="temporary-notes" id="temporary-notes" aria-label="本次观察的临时标记" hidden></div>
             <div class="tool-controls" id="section-controls" hidden>
               <label for="section-axis">方向</label><div class="select-wrap"><select id="section-axis"><option value="x">左右</option><option value="y">上下</option><option value="z">前后</option></select><i data-icon="chevron"></i></div>
               <label for="section-depth">保留深度</label><input id="section-depth" type="range" min="0" max="100" value="50"><output for="section-depth" id="section-value">50%</output>
@@ -122,6 +129,7 @@
             </form>
           </dialog>
         </div>
+        <section id="learning-panel" aria-label="标本学习"></section>
         <aside class="inspector" aria-label="学习资料">
           <section class="study-panel" aria-labelledby="study-heading">
             <div class="panel-heading"><i data-icon="layers"></i><h2 id="study-heading">标本导读</h2></div>
@@ -129,6 +137,7 @@
             <h3 class="section-label">观察要点</h3>
             <ol id="study-points" class="study-points"></ol>
             <p id="study-limit" class="study-limit">背面局部受支架遮挡，模型对该区域做了连续纹理补全，细节请结合背面实拍图判断。</p>
+            <div id="baike-resource"></div>
           </section>
           <section class="notebook-panel" aria-labelledby="notebook-heading">
             <div class="panel-heading"><i data-icon="pin"></i><h2 id="notebook-heading">我的标签</h2><span id="annotation-count" class="note-count">0</span></div>

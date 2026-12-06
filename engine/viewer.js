@@ -684,7 +684,7 @@
 
     pickAt(clientX, clientY) {
       const tool = this.tool;
-      if (!this.model || tool === 'orbit') return {status: 'inactive', tool};
+      if (!this.model || !this.controls.enabled) return {status: 'inactive', tool};
       const rect = this.canvas.getBoundingClientRect();
       let point = null;
       if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
@@ -694,6 +694,10 @@
         const hit = this.raycaster.intersectObject(this.model, true).find(h =>
           h.object.isMesh && this.sectionAllows(h.point));
         point = hit && hit.point;
+      }
+      if (tool === 'orbit') {
+        if (point) this.canvas.dispatchEvent(new CustomEvent('specimen-surface-tap'));
+        return {status: point ? 'hit' : 'miss', tool};
       }
       let status = 'miss';
       if (point) {
@@ -708,7 +712,7 @@
         } else if (tool === 'mark') {
           const id = this.observations.length + 1;
           this.observations.push({id, point});
-          this.observationLayer.add(makeLabel(point, String(id), '#286e58'));
+          this.observationLayer.add(makeLabel(point, '临' + id, '#a84a0a'));
         } else if (tool === 'annotate') {
           const local = this.model.worldToLocal(point.clone());
           const result = {tool, status: 'hit', point: local.toArray()};
@@ -886,6 +890,58 @@
       this.canvas.dispatchEvent(new CustomEvent('specimen-annotation-open', {detail: {id}}));
     }
 
+    makeAnnotationCallout(id) {
+      const anchor = document.createElement('div');
+      anchor.className = 'annotation-anchor';
+      // All markup is fixed. Student-entered titles and notes are assigned as text.
+      anchor.innerHTML = `<button type="button" class="annotation-pin"></button>
+        <span class="annotation-line" aria-hidden="true"></span>
+        <div class="annotation-card">
+          <button type="button" class="annotation-caption" aria-expanded="false"><span></span></button>
+          <div class="annotation-detail">
+            <p class="annotation-preview" aria-hidden="true"></p>
+            <p class="annotation-body" hidden></p>
+            <div class="annotation-sizing" hidden>
+              <button type="button" class="annotation-size-down" aria-label="缩小注释字号">小</button>
+              <button type="button" class="annotation-size-up" aria-label="放大注释字号">大</button>
+            </div>
+          </div>
+        </div>`;
+      const pin = anchor.querySelector('.annotation-pin');
+      const caption = anchor.querySelector('.annotation-caption');
+      const body = anchor.querySelector('.annotation-body');
+      const preview = anchor.querySelector('.annotation-preview');
+      const sizing = anchor.querySelector('.annotation-sizing');
+      const smaller = anchor.querySelector('.annotation-size-down');
+      const larger = anchor.querySelector('.annotation-size-up');
+      let size = 14, press = null, moved = false;
+      pin.dataset.annotationId = id;
+      pin.addEventListener('pointerdown', event => {
+        moved = !event.isPrimary || event.button !== 0;
+        press = moved ? null : [event.clientX,event.clientY];
+      });
+      pin.addEventListener('pointermove', event => {
+        if (press && Math.hypot(event.clientX-press[0],event.clientY-press[1]) > 5) moved = true;
+      });
+      pin.addEventListener('pointercancel', () => { moved = true; press = null; });
+      pin.onclick = event => { if (!event.detail || !moved) this.emitAnnotationOpen(id); };
+      caption.onclick = () => {
+        const expanded = anchor.classList.toggle('expanded');
+        caption.setAttribute('aria-expanded', String(expanded));
+        body.hidden = sizing.hidden = !expanded;
+        preview.hidden = expanded;
+      };
+      function resize(change) {
+        size = Math.max(12, Math.min(22, size + change));
+        anchor.style.setProperty('--note-size', size + 'px');
+        smaller.disabled = size === 12;
+        larger.disabled = size === 22;
+      }
+      smaller.onclick = () => resize(-2);
+      larger.onclick = () => resize(2);
+      return anchor;
+    }
+
     setAnnotations(items) {
       if (!Array.isArray(items)) return;
       const layer = this.annotationLayerElement();
@@ -900,39 +956,15 @@
       if (!layer) { this.annotationNodes.forEach(node => node.remove()); this.annotationNodes.clear(); return; }
       const wanted = new Map();
       this.annotations.forEach((annotation, index) => {
-        let node = this.annotationNodes.get(annotation.id);
-        if (!node) {
-          node = root.document.createElement('button');
-          node.type = 'button';
-          node.className = 'annotation-pin';
-          let press, moved;
-          node.addEventListener('pointerdown', e => {
-            moved = e.button !== 0 || !e.isPrimary;
-            press = moved ? null : [e.clientX,e.clientY];
-            e.stopPropagation();
-          });
-          node.addEventListener('pointermove', e => {
-            if (press && Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 5) moved = true;
-          });
-          node.addEventListener('pointercancel', () => { press = null; moved = true; });
-          node.addEventListener('click', e => {
-            if (e.button !== 0 || (e.detail && moved)) return;
-            e.stopPropagation();
-            this.emitAnnotationOpen(node.dataset.annotationId);
-          });
-          node.addEventListener('keydown', e => {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            e.preventDefault();
-            e.stopPropagation();
-            this.emitAnnotationOpen(node.dataset.annotationId);
-          });
-        }
-        node.dataset.annotationId = annotation.id;
-        node.textContent = String(index + 1);
-        node.setAttribute('aria-label', '标注 ' + (index + 1) + (annotation.title ? '：' + annotation.title : ''));
-        node.title = annotation.title || annotation.note || ('标注 ' + (index + 1));
-        node.style.display = 'none';
-        layer.appendChild(node);
+        const node = this.annotationNodes.get(annotation.id) || this.makeAnnotationCallout(annotation.id);
+        const pin = node.querySelector('.annotation-pin');
+        pin.textContent = String(index + 1);
+        pin.setAttribute('aria-label', '打开标注 ' + (index + 1) + '：' + annotation.title);
+        node.querySelector('.annotation-caption span').textContent = annotation.title;
+        node.querySelector('.annotation-preview').textContent = annotation.note;
+        node.querySelector('.annotation-body').textContent = annotation.note;
+        node.hidden = true;
+        if (!node.parentNode) layer.appendChild(node);
         wanted.set(annotation.id, node);
       });
       this.annotationNodes.forEach((node, id) => { if (!wanted.has(id)) node.remove(); });
@@ -977,16 +1009,21 @@
               b.fromArray(vertices, (index ? index[i+1] : i+1) * 3);
               c.fromArray(vertices, (index ? index[i+2] : i+2) * 3);
               if (ray.intersectTriangle(a, b, c, false, hit) && origin.distanceToSquared(hit) < beforeSurface &&
-                  (!this.section.enabled || this.cutPlane.distanceToPoint(hit) >= 0)) return true;
+                  this.sectionAllows(hit)) return true;
             }
             return false;
           });
         }
-        if (!visible) { node.style.display = 'none'; return; }
+        node.hidden = !visible;
+        if (!visible) return;
         const x = (projected.x * .5 + .5) * canvasRect.width + (canvasRect.left - rect.left);
         const y = (-projected.y * .5 + .5) * canvasRect.height + (canvasRect.top - rect.top);
-        node.style.display = '';
-        node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-50%)';
+        const left = x > rect.width / 2;
+        node.classList.toggle('to-left', left);
+        node.classList.toggle('above', y > rect.height / 2);
+        node.style.setProperty('--note-width', Math.min(180, (left ? x : rect.width-x) - 37) + 'px');
+        node.style.setProperty('--body-height', Math.max(30, Math.min(130, Math.max(y,rect.height-y)-116)) + 'px');
+        node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
       });
     }
 

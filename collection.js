@@ -27,7 +27,8 @@ window.SPECIMEN_COLLECTION = [
       "limit": "这是固定标本的表面模型。肺的重量、湿润度及挤压时是否有泡沫液溢出，需在实物上检查。"
     },
     "note": "正、背参考图均由原始数字标本渲染。模型保留原网格及 4096 × 4096 彩色纹理。",
-    "entry": "./"
+    "entry": "./",
+    "audio": "audio/bl22001.mp3"
   },
   {
     "code": "BL22001",
@@ -57,12 +58,13 @@ window.SPECIMEN_COLLECTION = [
       "limit": "本模型根据两个观察面重建，侧缘经过补合。细小凹陷宜与原始模型对照。"
     },
     "note": "正背两张参考图和对应深度均来自原网格渲染，两面的纹理独立取样。",
-    "entry": "?model=BL22001-dual-view"
+    "entry": "?model=BL22001-dual-view",
+    "audio": "audio/bl22001.mp3"
   },
   {
     "code": "A-02",
     "title": "标本 A-02",
-    "subtitle": "",
+    "subtitle": "Gross specimen A-02",
     "file": "A-02.glb",
     "view": "front",
     "link": "a02/specimen.glb",
@@ -87,7 +89,8 @@ window.SPECIMEN_COLLECTION = [
     },
     "note": "用六张实拍照片重建两个切面、两条侧缘和两端。正面与背面各有独立纹理。厚度依据侧照轮廓估算，局部起伏为近似重建，未标定实物尺寸。",
     "entry": "a02/",
-    "qr": "a02/qr.png"
+    "qr": "a02/qr.png",
+    "audio": "audio/a-02.mp3"
   },
   {
     "code": "NS-01",
@@ -122,7 +125,8 @@ window.SPECIMEN_COLLECTION = [
       "en": "oʊt sɛl kær-sə-NOH-mə əv lʌŋ"
     },
     "entry": "ns01/",
-    "qr": "ns01/qr.png"
+    "qr": "ns01/qr.png",
+    "audio": "audio/ns-01.mp3"
   },
   {
     "code": "NS-02",
@@ -157,7 +161,8 @@ window.SPECIMEN_COLLECTION = [
       "en": "ə-KYOOT pyel-oh-nef-RY-tis"
     },
     "entry": "ns02/",
-    "qr": "ns02/qr.png"
+    "qr": "ns02/qr.png",
+    "audio": "audio/ns-02.mp3"
   },
   {
     "code": "NS-03",
@@ -192,7 +197,8 @@ window.SPECIMEN_COLLECTION = [
       "en": "enˈdɒmɪtriəl haɪpərˈpleɪʒə"
     },
     "entry": "ns03/",
-    "qr": "ns03/qr.png"
+    "qr": "ns03/qr.png",
+    "audio": "audio/ns-03.mp3"
   },
   {
     "code": "NS-04",
@@ -227,7 +233,8 @@ window.SPECIMEN_COLLECTION = [
       "en": "KRON-ik ser-vuh-SY-tis with POL-ip"
     },
     "entry": "ns04/",
-    "qr": "ns04/qr.png"
+    "qr": "ns04/qr.png",
+    "audio": "audio/ns-04.mp3"
   },
   {
     "code": "NS-05",
@@ -262,12 +269,13 @@ window.SPECIMEN_COLLECTION = [
       "en": "pəˈpɪləmə əv ðə skɪn"
     },
     "entry": "ns05/",
-    "qr": "ns05/qr.png"
+    "qr": "ns05/qr.png",
+    "audio": "audio/ns-05.mp3"
   },
   {
     "code": "NS-06",
     "title": "长轴切面标本",
-    "subtitle": "",
+    "subtitle": "Longitudinal section specimen",
     "file": "NS-06.glb",
     "view": "front",
     "link": "ns06/specimen.glb",
@@ -297,6 +305,7 @@ window.SPECIMEN_COLLECTION = [
       "en": "long-axis section specimen"
     },
     "entry": "ns06/",
-    "qr": "ns06/qr.png"
+    "qr": "ns06/qr.png",
+    "audio": "audio/ns-06.mp3"
   }
 ];

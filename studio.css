@@ -79,12 +79,16 @@ h1 {font-family:var(--serif);font-size:clamp(2.1rem,3.35vw,3.35rem);font-weight:
 .annotation-layer {position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none}
 .stage #sketch-layer {position:absolute;inset:0;z-index:2;width:100%;height:100%;pointer-events:none;touch-action:none;cursor:crosshair}
 .stage #sketch-layer.active {pointer-events:auto}
-.lock-overlay {position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:#10271e5c;backdrop-filter:blur(2px)}
-.lock-overlay button {min-height:48px;padding:.7rem 1rem;border:1px solid #cfe2d2;border-radius:9px;background:#183f33f2;color:#fff;box-shadow:0 5px 18px #10271e55}
+.lock-overlay {position:absolute;inset:0;z-index:8;display:flex;align-items:flex-end;justify-content:flex-end;padding:.55rem;background:transparent;touch-action:none}
+.lock-overlay button {display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:.45rem .8rem;border:1px solid #cfe2d2;border-radius:8px;background:#183f33;color:#fff}
 .lock-overlay button svg {width:1.15rem;height:1.15rem}
-.stage.is-locked .viewport-top,.stage.is-locked .viewport-quicktools {opacity:.55}
-.page-locked .app-bar,.page-locked .page-heading,.page-locked .viewer-dock,.page-locked .inspector,.page-locked .reference-panel {pointer-events:none;user-select:none}
-.page-locked .assistant-pet {pointer-events:none;opacity:.35}
+.stage.is-locked .viewport-quicktools,.stage.is-locked .gesture-hint {visibility:hidden}
+.view-locked,.view-locked body {overflow:hidden;overscroll-behavior:none;touch-action:none}
+.page-locked {user-select:none}
+.temporary-notes {display:grid;gap:.45rem;max-height:9rem;overflow:auto}
+.temporary-notes label {display:flex;align-items:center;gap:.55rem;font-size:.86rem;font-weight:650}
+.temporary-notes input {flex:1;min-width:0;padding:.45rem .55rem;border:1px solid var(--line);border-radius:5px;font-size:1rem}
+#voice-toggle[aria-pressed=true] {color:#75513d;background:#fff2df}
 .viewport-quicktools {position:absolute;z-index:3;right:.875rem;bottom:.8rem;display:flex;gap:.4rem;pointer-events:auto}
 .viewport-quicktools .surface-button {background:#f9fcf6f5}
 .annotation-pin {position:absolute;pointer-events:auto;touch-action:manipulation;transform:translate(-50%,-50%);isolation:isolate;width:40px;height:40px;padding:0;color:#fff;font:700 .8rem/1 var(--mono);text-shadow:0 1px 1px #103227}
@@ -231,7 +235,7 @@ h1 {font-family:var(--serif);font-size:clamp(2.1rem,3.35vw,3.35rem);font-weight:
 
 .library-count {margin-top:.5rem;color:var(--muted)}
 .library-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:1rem}
-.spec-card {min-width:0;max-width:480px;overflow:hidden;display:block;text-align:left;padding:0;border:1px solid var(--line);border-radius:12px;background:white}
+.spec-card {min-width:0;max-width:480px;overflow:hidden;display:block;text-align:left;text-decoration:none;color:var(--ink);padding:0;border:1px solid var(--line);border-radius:12px;background:white}
 .spec-card:hover {border-color:#91ab97}
 .card-preview,.lightbox {display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse,#f0f2e9,#d9dfd3)}
 .card-preview {height:clamp(160px,21vw,240px)}

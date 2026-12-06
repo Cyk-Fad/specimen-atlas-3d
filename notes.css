@@ -1,0 +1,25 @@
+:root { --saved-pin:#234f9a; --temporary-pin:#a84a0a }
+.annotation-anchor { position:absolute;inset:0 auto auto 0;width:0;height:0;--note-size:14px }
+.annotation-anchor.expanded,.annotation-anchor:focus-within { z-index:1 }
+.annotation-pin { left:0;top:0;z-index:2 }
+.annotation-pin::before,.note-number { background:var(--saved-pin) }
+.annotation-pin:hover::before,.annotation-pin:focus-visible::before { background:#153974 }
+.annotation-line { position:absolute;top:-1px;left:0;width:30px;border-top:2px solid var(--saved-pin);filter:drop-shadow(0 0 1px white) }
+.to-left .annotation-line { left:auto;right:0 }
+.annotation-card { position:absolute;top:-15px;left:30px;width:var(--note-width);font:700 var(--note-size)/1.35 "PingFang SC","Microsoft YaHei",sans-serif;color:#101821;text-shadow:-1px 0 2px white,1px 0 2px white,0 -1px 2px white,0 1px 2px white }
+.to-left .annotation-card { left:auto;right:30px;text-align:right }
+.annotation-caption { display:inline-flex;max-width:100%;min-height:30px;padding:0 3px;gap:3px;font:inherit;text-shadow:inherit;pointer-events:auto }
+.annotation-caption span,.annotation-preview { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.annotation-caption::after { content:"▾";font-size:.8em }
+.expanded .annotation-caption::after { content:"▴" }
+.annotation-detail { position:absolute;top:100%;width:100% }
+.above .annotation-detail { top:auto;bottom:100% }
+.annotation-preview { font-weight:600;font-size:.88em }
+.annotation-body { max-height:var(--body-height);max-height:round(down,var(--body-height),1lh);overflow:auto;overscroll-behavior:contain;pointer-events:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:650 }
+.annotation-sizing { display:flex;gap:3px }
+.to-left .annotation-sizing { justify-content:flex-end }
+.annotation-sizing button { pointer-events:auto;min-width:31px;min-height:30px;padding:0;border-radius:5px;background:rgba(255,255,255,.86);color:#18375e;font:650 13px/1 sans-serif }
+#stage #add-annotation { background:var(--saved-pin);color:white }
+#stage [data-tool="mark"] { color:#793504;background:#fff1e2 }
+#stage [data-tool="mark"][aria-pressed="true"] { color:white;background:var(--temporary-pin) }
+.temporary-notes label { color:#783505 }
